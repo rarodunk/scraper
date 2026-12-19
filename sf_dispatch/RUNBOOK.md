@@ -9,7 +9,8 @@ The code is deterministic and does all counting. Claude only reads and writes
 prose, and finalize rejects any link or quote that does not trace back to
 collected data.
 
-Artifact (the reading surface): slug `2e846491-cb86-44b2-a65d-1843f8ac032c`, files:
+Artifact (the reading surface): slug `2e846491-cb86-44b2-a65d-1843f8ac032c`,
+link `https://claude.ai/artifact/6kAH6PMv2YfiHaWyTFYamR`, files:
 `index.html` (static page, never touched by the daily run), `index.json`
 (archive index), `issues/<YYYY-MM-DD>.json` (one per day).
 
@@ -29,8 +30,13 @@ The run needs only the Python 3.11+ standard library.
 
 ## 2. Pull the archive index from the live artifact
 
-Call `mcp__claude-artifacts__read_file` with `slug` = the slug above and
-`paths: ["index.json"]` (the `paths` form saves the file to disk unwrapped).
+Artifact tools differ by session. A scheduled session usually has only the
+built-in `Artifact` tool; an interactive one may have the `mcp__claude-artifacts__*`
+tools. Use whichever exists, with the same arguments in spirit; the tool's own
+description gives exact action names. Here: read `index.json` from the
+artifact with the `paths` form (`Artifact` action `read` with `url` = the link
+above and `paths: ["index.json"]`, or `mcp__claude-artifacts__read_file` with
+`slug` and `paths`), which saves the file to disk unwrapped.
 Copy the saved file to `out/index.json`. Do not retype the JSON by hand.
 If the artifact has no `index.json` yet, skip this step: the run then counts
 as a first issue.
@@ -198,9 +204,12 @@ and `out/publish/dispatch.md`.
 
 ## 7. Publish
 
-1. `mcp__claude-artifacts__list_files` with the slug (required before republishing).
-2. `mcp__claude-artifacts__get_artifact` with the slug, for `version` and `read`.
-3. `mcp__claude-artifacts__publish_files` with `slug`, `base_version` = that version,
+Use the built-in `Artifact` tool's equivalents if the MCP tools below are absent
+(see step 2). The sequence is the same either way:
+
+1. List the artifact's files (`list_files`; required before republishing).
+2. Get the artifact (`get_artifact`) for its live `version` and `read` mode.
+3. Publish files (`publish_files`) with `slug`, `base_version` = that version,
    `shared_live` = the `read` value if it is users, org or public (omit when owner),
    `label` = the date, default patch mode, and exactly two files (absolute paths):
    - `{"as": "index.json", "path": "<abs>/out/publish/index.json"}`
