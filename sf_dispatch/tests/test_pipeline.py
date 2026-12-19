@@ -105,17 +105,25 @@ class Metrics(unittest.TestCase):
         self.assertEqual(m["ai_share_count"], 0.5)
 
 
+def _comment(i, text, replies=1):
+    return {"id": i, "story_id": 1, "author": f"u{i}", "replies": replies, "text": text,
+            "url": f"https://news.ycombinator.com/item?id={i}"}
+
+
 COLLECTED = {
     "hn": {
         "stories": [_story(1, 300, True), _story(2, 100, False)],
         "threads": [{"story_id": 1, "comments": [
-            {"id": 11, "story_id": 1, "author": "ann", "replies": 9, "text": "Open weights are taking off.\nVRAM is the limit.",
-             "url": "https://news.ycombinator.com/item?id=11"},
-            {"id": 12, "story_id": 1, "author": "bob", "replies": 3, "text": "This is all hype and it will crash.",
-             "url": "https://news.ycombinator.com/item?id=12"},
+            _comment(11, "Open weights are taking off.\nVRAM is the limit.", 9),
+            _comment(12, "Agreed, local inference is good enough for most coding work now."),
+            _comment(13, "Same here: the 3090 box paid for itself in two months."),
+            _comment(14, "Yes, and the quantization gains compound."),
+            _comment(15, "This is all hype and it will crash."),
+            _comment(16, "lol"),
         ]}],
     },
-    "feeds": [{"url": "https://blog.example/p", "title": "A post", "source_name": "Blog", "published": "2026-12-19T10:00:00+00:00"}],
+    "feeds": [{"url": "https://blog.example/p", "title": "Acme AI ARR hits $4.47B", "source_name": "Blog",
+               "published": "2026-12-19T10:00:00+00:00", "excerpt": "Acme now serves 1,200 enterprise customers, up 3x."}],
     "papers": [],
 }
 METRICS = {"date": "2026-12-19", "generated_at": "2026-12-19T12:45:00+00:00", "feeds_since": "2026-12-18T10:45:00+00:00",
@@ -125,12 +133,25 @@ DRAFT = {
     "date": "2026-12-19", "headline": "Open weights have a day", "dek": "Short dek.", "temperature": 60,
     "mood": "Builder optimism", "temperature_rationale": "Because.",
     "the_read": [{"text": "One.", "sources": ["https://news.ycombinator.com/item?id=1"]},
-                 {"text": "Two.", "sources": ["https://blog.example/p", "https://news.ycombinator.com/item?id=11"]}],
-    "threads": [
-        {"hn_id": 1, "take": "Room is upbeat.", "quotes": [{"comment_id": "c11", "text": "Open weights are taking off. VRAM is the limit.", "stance": "booster"}]},
-        {"hn_id": "2", "take": "Not AI but big.", "quotes": []},
+                 {"text": "Two.", "sources": ["https://blog.example/p"]}],
+    "developments": [
+        {"kind": "business", "company": "Acme", "ticker": None, "headline": "Acme's AI ARR reaches $4.47B",
+         "figures": [{"label": "AI ARR", "value": "$4.47B"}, {"label": "Enterprise customers", "value": "1,200"}],
+         "so_what": "Revenue, not pilots.", "sources": ["https://blog.example/p"]},
+        {"kind": "tech", "headline": "A launch worth reading about", "so_what": "New capability.",
+         "sources": ["https://x.com/1", "https://news.ycombinator.com/item?id=1"]},
+        {"kind": "moat", "company": "Acme", "ticker": None, "direction": "widening",
+         "headline": "Acme's revenue per customer implies lock-in",
+         "figures": [{"label": "ARR per customer", "value": "~$3.7M", "derived": "4.47B / 1,200"}],
+         "so_what": "Big contracts are sticky.", "sources": ["https://blog.example/p"]},
     ],
-    "shipped": [], "essays": [{"title": "Post", "gist": "Gist.", "url": "https://blog.example/p"}],
+    "consensus": [{
+        "hn_id": 1, "position": "Local open models are good enough for daily coding.",
+        "reasoning": "Commenters report payback in months on consumer GPUs.",
+        "votes": {"c11": "agree", "c12": "agree", "13": "agree", "c14": "agree", "c15": "disagree", "c16": "aside"},
+        "quote": {"comment_id": "c13", "text": "the 3090 box paid for itself in two months"},
+    }],
+    "essays": [{"title": "Post", "gist": "Gist.", "url": "https://blog.example/p"}],
     "research": [], "city": [],
     "beneficiaries": [{"company": "Micron", "ticker": "MU", "mechanism": "scarce input", "why": "HBM is the bottleneck.",
                        "what_breaks_it": "HBM oversupply.", "evidence": ["https://blog.example/p"]},
@@ -139,28 +160,92 @@ DRAFT = {
     "future": {"horizon": "Late 2028", "vision": ["Scene.", "Economics."], "assumptions": ["a", "b", "c"],
                "signals": [{"signal": "s1", "url": "https://x.com/1"}, {"signal": "s2", "url": "https://blog.example/p"}],
                "would_break_it": "A capex bust."},
-    "quote_of_the_day": {"comment_id": 12, "text": "all hype and it will crash"},
-    "stances": {"c11": "booster", "12": "skeptic"},
 }
 
 
 class Finalize(unittest.TestCase):
+    def _problems(self, mutate):
+        d = copy.deepcopy(DRAFT)
+        mutate(d)
+        with self.assertRaises(DraftError) as cm:
+            build_issue(d, COLLECTED, METRICS)
+        return " | ".join(cm.exception.problems)
+
     def test_valid_draft_is_enriched_from_data(self):
         issue, _ = build_issue(copy.deepcopy(DRAFT), COLLECTED, METRICS)
-        t = issue["threads"][0]
-        self.assertEqual((t["title"], t["points"]), ("s1", 300))  # from data, not draft
-        self.assertEqual(t["quotes"][0]["author"], "ann")
+        self.assertEqual(issue["schema"], 3)
+        dev = issue["developments"]
+        self.assertEqual([d["rank"] for d in dev], [1, 2, 3])
+        self.assertEqual(dev[0]["sources"][0]["source"], "Blog")  # from data, not draft
+        self.assertEqual(dev[2]["direction"], "widening")
+        self.assertEqual(dev[2]["figures"][0]["derived"], "4.47B / 1,200")
+        self.assertNotIn("direction", dev[0])
+        # Consensus counts are computed here, from the labels.
+        c = issue["consensus"][0]
+        self.assertEqual((c["agree"], c["disagree"], c["aside"], c["sample"], c["share"]), (4, 1, 1, 6, 0.8))
+        self.assertEqual((c["title"], c["points"], c["quote"]["author"]), ("s1", 300, "u13"))
         self.assertEqual(issue["essays"][0]["source"], "Blog")
-        self.assertEqual(issue["stance_shares"]["booster"], 0.5)
-        # Sources: numbered in order of first citation, titles taken from data.
+        # Sources: numbered in order of first citation, titles from data, no internal text field.
         cited = issue["sources"]["cited"]
         self.assertEqual(cited[0]["url"], "https://news.ycombinator.com/item?id=1")
         self.assertEqual(issue["the_read"][0]["refs"], [1])
-        self.assertEqual(len({c["url"] for c in cited}), len(cited))
-        self.assertEqual(issue["beneficiaries"][0]["evidence"][0]["source"], "Blog")
+        self.assertEqual(len({x["url"] for x in cited}), len(cited))
+        self.assertTrue(all("text" not in x for x in cited))
         self.assertEqual(issue["beneficiaries"][1]["ticker"], None)
         self.assertEqual(issue["future"]["signals"][1]["ref"], issue["beneficiaries"][0]["refs"][0])
-        self.assertEqual(update_index({"issues": []}, issue)["issues"][0]["beneficiaries"], ["MU", "Example Labs"])
+        row = update_index({"issues": []}, issue)["issues"][0]
+        self.assertEqual(row["beneficiaries"], ["MU", "Example Labs"])
+        self.assertEqual(row["developments"], {"business": 1, "tech": 1, "customer": 0, "moat": 1})
+
+    def test_hn_comments_are_not_evidence(self):
+        def m(d):
+            d["the_read"][1]["sources"] = ["https://news.ycombinator.com/item?id=11"]
+            d["developments"][1]["sources"] = ["https://news.ycombinator.com/item?id=1"]
+        p = self._problems(m)
+        self.assertIn("the_read[1].sources[0]: HN comments are not evidence", p)
+        self.assertIn("developments[1]: needs a primary or reported source", p)
+
+    def test_figures_must_trace_to_sources(self):
+        def m(d):
+            d["developments"][0]["figures"][0]["value"] = "$9.9B"
+            d["developments"][2]["figures"][0]["derived"] = "5B / 1,200"
+        p = self._problems(m)
+        self.assertIn("developments[0].figures[0]: ['9.9'] not found", p)
+        self.assertIn("developments[2].figures[0]: ['5'] not found", p)
+
+    def test_development_shape(self):
+        def m(d):
+            d["developments"][2]["direction"] = "sideways"
+            d["developments"][1]["kind"] = "vibes"
+            d["developments"][0]["ticker"] = "acme"
+        p = self._problems(m)
+        self.assertIn("developments[1]: kind 'vibes'", p)
+        self.assertIn("developments[0]: ticker must be an uppercase symbol", p)
+        self.assertIn("developments[2]: a moat development needs direction", p)
+        self.assertIn("developments must have 3-12", self._problems(lambda d: d["developments"].pop()))
+
+    def test_moat_needs_direction(self):
+        p = self._problems(lambda d: d["developments"][2].pop("direction"))
+        self.assertIn("developments[2]: a moat development needs direction", p)
+
+    def test_consensus_below_bar_is_rejected(self):
+        def m(d):
+            d["consensus"][0]["votes"].update({"c12": "disagree", "c14": "disagree"})  # 2 agree, 3 disagree
+        p = self._problems(m)
+        self.assertIn("2 of 5 substantive comments agree (40%); below the 75% bar", p)
+
+    def test_consensus_needs_every_label_and_enough_substance(self):
+        def m(d):
+            d["consensus"][0]["votes"] = {"c11": "agree", "c12": "agree", "c13": "agree", "c14": "aside"}
+        p = self._problems(m)
+        self.assertIn("missing c15, c16", p)
+        self.assertIn("only 3 substantive comments", p)
+
+    def test_consensus_quote_must_agree_and_be_verbatim(self):
+        p = self._problems(lambda d: d["consensus"][0].__setitem__("quote", {"comment_id": "c15", "text": "all hype and it will crash"}))
+        self.assertIn("must come from a comment labelled agree", p)
+        p = self._problems(lambda d: d["consensus"][0]["quote"].__setitem__("text", "the 3090 ... two months"))
+        self.assertIn("not a verbatim excerpt", p)
 
     def test_rejects_unsourced_paragraph_and_bad_beneficiary(self):
         def m(d):
@@ -185,36 +270,9 @@ class Finalize(unittest.TestCase):
         self.assertIn("future.signals[0]: url not in collected data", p)
         self.assertIn("would_break_it", p)
 
-    def _problems(self, mutate):
-        d = copy.deepcopy(DRAFT)
-        mutate(d)
-        with self.assertRaises(DraftError) as cm:
-            build_issue(d, COLLECTED, METRICS)
-        return " | ".join(cm.exception.problems)
-
     def test_rejects_invented_url(self):
         p = self._problems(lambda d: d["essays"].__setitem__(0, {"title": "x", "gist": "y", "url": "https://made.up/"}))
         self.assertIn("url not in collected data", p)
-
-    def test_rejects_paraphrased_quote(self):
-        p = self._problems(lambda d: d["threads"][0]["quotes"][0].__setitem__("text", "Open models are really taking off now."))
-        self.assertIn("not a verbatim excerpt", p)
-
-    def test_rejects_quote_spliced_across_gap(self):
-        p = self._problems(lambda d: d["quote_of_the_day"].__setitem__("text", "This is all ... crash."))
-        self.assertIn("not a verbatim excerpt", p)
-
-    def test_rejects_unknown_story_and_low_stance_coverage(self):
-        def m(d):
-            d["threads"][1]["hn_id"] = 999
-            d["stances"] = {"c11": "booster"}
-        p = self._problems(m)
-        self.assertIn("hn_id 999", p)
-        self.assertIn("stances cover 50%", p)
-
-    def test_rejects_quote_from_other_story(self):
-        p = self._problems(lambda d: d["threads"][1]["quotes"].append({"comment_id": "c12", "text": "all hype and it will crash"}))
-        self.assertIn("belongs to a different story", p)
 
     def test_index_same_day_replaces(self):
         issue, _ = build_issue(copy.deepcopy(DRAFT), COLLECTED, METRICS)

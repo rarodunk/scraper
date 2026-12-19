@@ -6,9 +6,11 @@ host to that environment (wildcards are not allowed there). Substack
 publications on custom domains 301-redirect from <pub>.substack.com, so list
 the custom domain, not the substack subdomain.
 
-`group` drives where an item lands in the brief:
-  writers  - Bay Area / AI-frontier essayists; the "what the smart people think" layer
-  river    - headline firehoses (Techmeme, TechCrunch AI); "what happened"
+`group` drives where an item lands in the brief (and its order there):
+  labs     - primary announcements from the labs and chip makers; "what shipped", in their words
+  river    - reported news (Techmeme, The Information, TechCrunch AI); "what happened",
+             including business results: revenue, ARR, customers, capex, deals
+  writers  - Bay Area / AI-frontier analysts and essayists; "what it means", moats included
   city     - local SF news; "what it feels like on the ground"
 `max_items` caps items per run so one prolific feed can't flood the brief.
 `max_chars` caps the text excerpt we hand to the synthesizer per item.
@@ -24,13 +26,24 @@ class FeedSource:
     id: str
     name: str
     url: str
-    group: str  # writers | river | city
+    group: str  # labs | river | writers | city
     who: str  # one line of context for the synthesizer
     max_items: int = 6
     max_chars: int = 1200
 
 
 FEEDS: list[FeedSource] = [
+    # --- labs: primary sources for releases, benchmarks and the numbers companies choose to disclose
+    FeedSource("openai", "OpenAI News", "https://openai.com/news/rss.xml",
+               "labs", "OpenAI's own announcements: models, products, usage and revenue disclosures", max_items=6, max_chars=600),
+    FeedSource("deepmind", "Google DeepMind", "https://deepmind.google/blog/rss.xml",
+               "labs", "DeepMind research and model releases (Gemini, science results)", max_items=4, max_chars=600),
+    FeedSource("google_ai", "Google AI blog", "https://blog.google/technology/ai/rss/",
+               "labs", "Google's AI product launches and adoption figures", max_items=5, max_chars=500),
+    FeedSource("nvidia_news", "NVIDIA Newsroom", "https://nvidianews.nvidia.com/releases.xml",
+               "labs", "NVIDIA press releases: earnings, platforms, partnerships", max_items=5, max_chars=600),
+    FeedSource("hf_blog", "Hugging Face blog", "https://huggingface.co/blog/feed.xml",
+               "labs", "Open-model releases and tooling from the open-weights hub", max_items=4, max_chars=500),
     # --- writers -----------------------------------------------------------
     FeedSource("simonw", "Simon Willison", "https://simonwillison.net/atom/everything/",
                "writers", "Hands-on LLM tinkerer; logs every model release and tool the day it ships", max_items=8, max_chars=700),
@@ -64,7 +77,9 @@ FEEDS: list[FeedSource] = [
                "writers", "Ben Thompson; strategy and business models of big tech and AI", max_items=4, max_chars=600),
     # --- river -------------------------------------------------------------
     FeedSource("techmeme", "Techmeme", "https://www.techmeme.com/feed.xml",
-               "river", "Tech industry's front page; what every SF exec read this morning", max_items=15, max_chars=350),
+               "river", "Tech industry's front page; what every SF exec read this morning", max_items=15, max_chars=600),
+    FeedSource("theinformation", "The Information", "https://www.theinformation.com/feed",
+               "river", "Scoops on private-company revenue, ARR, customers and deals (paywalled; headline + teaser)", max_items=10, max_chars=500),
     FeedSource("techcrunch_ai", "TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/",
                "river", "AI funding rounds and launches", max_items=10, max_chars=300),
     # --- city --------------------------------------------------------------
@@ -81,6 +96,8 @@ HN_SEARCH_URL = "https://hn.algolia.com/api/v1/search"
 HN_ITEM_URL = "https://hn.algolia.com/api/v1/items/{id}"
 HN_TOP_N = 30  # "the day's front page": top 30 stories by points created in the last 24h
 HN_MIN_POINTS = 5
-HN_THREADS_WITH_COMMENTS = 8  # how many of the biggest AI stories get comment sampling
-HN_COMMENTS_PER_THREAD = 6
+# Comments are sampled only to detect an overwhelming consensus (see RUNBOOK), so fewer
+# threads with deeper samples: a supermajority claim needs >= 5 substantive comments.
+HN_THREADS_WITH_COMMENTS = 6  # how many of the biggest AI stories get comment sampling
+HN_COMMENTS_PER_THREAD = 10
 HN_COMMENT_MAX_CHARS = 700

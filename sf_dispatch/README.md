@@ -1,8 +1,11 @@
 # SF Dispatch
 
-A daily morning read on the mood of AI acceleration in San Francisco, built
-from Hacker News, Bay Area AI writers, tech headlines and local SF news, and
-published as a private claude.ai page with an archive.
+A daily morning briefing on AI acceleration from San Francisco: the day's
+business results, technology developments, customer outcomes and moat shifts,
+with sources and figures checked against the collected data. Built from lab
+and chip-maker announcements, reported news (Techmeme, The Information,
+TechCrunch AI), Bay Area AI analysts, Hugging Face papers, Hacker
+News and SF local news, and published as a private claude.ai page with an archive.
 
 Live page: https://claude.ai/artifact/6kAH6PMv2YfiHaWyTFYamR
 Schedule: a Claude Code cloud scheduled task, daily at 4:44am Pacific, in the
@@ -27,15 +30,19 @@ selected `issues/<date>.json`; the daily run never touches it.
   that go to AI-related stories. AI-relatedness is the regex classifier in
   `classify.py`; it is precision-biased and covers three buckets (ai,
   compute, autonomy).
-- How the room split: Claude labels each sampled comment (the most-replied
-  top-level comments on the 8 biggest AI threads) as booster, builder,
-  skeptic, alarmed or other; finalize computes the shares.
-- Temperature: Claude's 0-100 judgment on the rubric in RUNBOOK.md,
-  anchored to the numbers above. It is the one soft number; its rationale is
+- Consensus: for a thread Claude proposes, it labels every sampled comment
+  (the 10 most-replied top-level comments on each of the 6 biggest AI
+  threads) agree, disagree or aside; finalize counts and publishes the item
+  only if at least 5 are substantive and at least 75% of those agree.
+- Temperature: Claude's 0-100 judgment on the rubric in RUNBOOK.md, driven by
+  the day's developments. It is the one soft number; its rationale is
   printed next to it.
 
-## Sections beyond the news
+## Sections
 
+- Developments: 3-12 ranked items, each typed business, tech, customer or
+  moat (moats carry a widening/narrowing direction), with up to three figures
+  and the sources they came from. HN comments are never evidence.
 - The future, from here: a 1-3 year scenario for life in SF, built from the
   day's signals, with its assumptions, linked signals, and what would break it.
 - Who benefits disproportionately: 3-5 companies (ticker, or null if private),
@@ -48,12 +55,15 @@ selected `issues/<date>.json`; the daily run never touches it.
 
 ## Guarantees enforced by `finalize.py`
 
-Every link must appear in `collected.json`; every quote must be a contiguous
-verbatim excerpt of the cited comment; every paragraph of the read cites 1-5
-sources and every beneficiary 1-3 evidence links; titles, points, comment
-counts, authors and permalinks are filled from data rather than taken from
-the draft; the Sources list is generated, never written by hand; at least
-80% of sampled comments must carry a stance label.
+Every link must appear in `collected.json`, and HN comment links are
+rejected everywhere except inside a consensus item. Every number in a
+development's figures must appear in the text held for its cited sources,
+or be shown as arithmetic (`derived`) on numbers that do. Consensus counts
+are computed from per-comment labels, never asserted. Every quote must be a
+contiguous verbatim excerpt of the cited comment; every paragraph of the
+read cites 1-5 sources and every beneficiary 1-3 evidence links; titles,
+points, comment counts, authors and permalinks are filled from data rather
+than taken from the draft; the Sources list is generated, never written by hand.
 
 ## Run by hand
 

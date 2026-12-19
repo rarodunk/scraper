@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SF Dispatch</title>
-<meta name="claude:search" content="A daily morning dispatch on the mood of AI acceleration in San Francisco, built from Hacker News threads, Bay Area AI writers, tech headlines and local city news. Each issue opens on a freeway billboard over the Golden Gate in fog with the day&#39;s headline and an acceleration temperature, then a sourced read with numbered references, the arguments with verbatim quotes, a postcard-from-the-future scenario with its assumptions, companies positioned to benefit disproportionately, the day&#39;s top stories, a full source list and an archive. A newsletter, vibe tracker and daily briefing.">
+<meta name="claude:search" content="A daily morning dispatch on AI acceleration from San Francisco, built from lab announcements, business news, Bay Area AI analysts, research papers, Hacker News and local city news. Each issue opens on a freeway billboard over the Golden Gate in fog with the day&#39;s headline and an acceleration temperature, then a sourced read, the day&#39;s developments ranked and sorted into business results, technology, customer outcomes and moats with their key figures, any overwhelming Hacker News consensus with its vote count, a postcard-from-the-future scenario, companies positioned to benefit disproportionately, a full source list and an archive. A research briefing and daily newsletter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
@@ -135,6 +135,29 @@ sup.ref a{color:var(--accent);text-decoration:none;font-weight:600;padding:0 1px
 .ben .mech{display:inline-block;font-size:13px;font-weight:600;padding:1px 9px;border-radius:99px;border:1.5px solid var(--accent);color:var(--accent)}
 .ben .brk{color:var(--muted);font-size:15px}
 .ben .ev{font-size:14px;color:var(--muted);margin-top:8px}
+/* developments */
+.devs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:22px 28px}
+.dev{border-top:4px solid var(--ink);padding-top:10px}
+.dev .who{font-size:14px;font-weight:600;color:var(--muted)}
+.dev .who b{color:var(--accent);font-weight:800;margin-right:6px}
+.dev h3{margin:2px 0 8px}
+.figs{display:flex;flex-wrap:wrap;gap:6px 22px;margin:4px 0 8px}
+.figs div{display:flex;flex-direction:column}
+.figs .fv{font-weight:800;font-size:30px;line-height:1.05;color:var(--accent)}
+.figs .fl{font-size:13px;color:var(--muted);font-weight:600}
+.figs .fd{font-size:12px;color:var(--muted)}
+.dev p{margin:0 0 6px;font-size:16px}
+.dev .src{font-size:14px;color:var(--muted)}
+.dir{display:inline-block;font-size:13px;font-weight:700;padding:1px 9px;border-radius:99px;border:1.5px solid currentColor;margin-bottom:6px}
+.dir.widening{color:var(--accent)}.dir.narrowing{color:var(--builder)}
+.none{color:var(--muted);font-size:15px;margin:0}
+/* consensus */
+.cons{background:var(--panel);border-radius:6px;padding:clamp(18px,3vw,32px);margin-bottom:18px}
+.cons .pos{font-weight:800;font-size:clamp(21px,2.4vw,27px);line-height:1.3;margin:6px 0 12px;max-width:46ch}
+.vote{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line);max-width:420px}
+.vote i{display:block;height:100%}
+.vote .a{background:var(--accent)}.vote .d{background:var(--builder)}
+.cons blockquote{border-left-color:var(--accent);margin-top:14px}
 .srcs{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
 @media(max-width:860px){.srcs{grid-template-columns:minmax(0,1fr)}}
 .srcs ol{margin:0;padding-left:2.2em;font-size:15px}
@@ -180,10 +203,12 @@ sup.ref a{color:var(--accent);text-decoration:none;font-weight:600;padding:0 1px
 </header>
 
 <nav class="scroll wrap" id="nav" aria-label="Sections">
-  <button data-go="read">The read</button><button data-go="threads">Arguments</button><button data-go="front">HN’s day</button>
+  <button data-go="read">The read</button><button data-go="business">Business</button><button data-go="tech">Technology</button>
+  <button data-go="customer">Customers</button><button data-go="moat">Moats</button><button data-go="consensus">Consensus</button>
+  <button data-go="threads">Arguments</button><button data-go="future">The future</button><button data-go="book">Who benefits</button>
   <button data-go="shipped">Shipped</button><button data-go="essays">Essays</button><button data-go="research">Research</button>
-  <button data-go="future">The future</button><button data-go="city">The city</button><button data-go="book">Who benefits</button>
-  <button data-go="sources">Sources</button><button data-go="archive">Archive</button>
+  <button data-go="city">The city</button><button data-go="front">HN’s day</button><button data-go="sources">Sources</button>
+  <button data-go="archive">Archive</button>
 </nav>
 
 <main class="wrap" id="main"><div class="state" id="state">Loading…</div></main>
@@ -249,7 +274,7 @@ function render(issue) {
     ? `${d.ai_share_points_change_pp > 0 ? '+' : ''}${d.ai_share_points_change_pp}pp vs the previous issue`
     : 'First issue, so no comparison yet';
   const avg = d.ai_share_points_7issue_avg != null ? `; trailing 7-issue average ${pct(d.ai_share_points_7issue_avg)}` : '';
-  const split = Object.keys(STANCE).map(s => `<div class="row"><span>${STANCE[s]}</span><span class="bar"><i style="width:${(issue.stance_shares[s] * 100).toFixed(1)}%;background:var(--${s})"></i></span><span class="pct">${pct(issue.stance_shares[s])}</span></div>`).join('');
+  const split = issue.stance_shares && Object.keys(STANCE).map(s => `<div class="row"><span>${STANCE[s]}</span><span class="bar"><i style="width:${(issue.stance_shares[s] * 100).toFixed(1)}%;background:var(--${s})"></i></span><span class="pct">${pct(issue.stance_shares[s])}</span></div>`).join('');
 
   const rail = `
     <div class="fig"><div class="big">${pct(hn.ai_share_points)}</div>
@@ -257,8 +282,8 @@ function render(issue) {
       <div class="trend" aria-label="AI share of HN points, last ${Math.min(30, INDEX.issues.length)} issues">${trendBars(issue.date)}</div>
       ${INDEX.issues.length < 3 ? '<p>The trend fills in as issues accumulate.</p>' : ''}
     </div>
-    <div class="fig split"><h3>How the room split</h3>${split}
-      <p>Stance of ${issue.stance_sample} most-replied comments on the day’s biggest AI threads.</p></div>
+    ${split ? `<div class="fig split"><h3>How the room split</h3>${split}
+      <p>Stance of ${issue.stance_sample} most-replied comments on the day’s biggest AI threads.</p></div>` : ''}
     <p class="why">${esc(issue.temperature_rationale)}</p>`;
 
   // Numbered refs point straight at the cited source (schema 2); schema-1 issues have plain-string paragraphs.
@@ -273,6 +298,34 @@ function render(issue) {
   const named = INDEX.issues.slice(0, 30).filter(r => r.beneficiaries).length;
   const tallyHtml = top.length ? `<div class="fig split"><h3>Most-named beneficiaries</h3>${top.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span class="bar"><i style="width:${(v / named * 100).toFixed(1)}%;background:var(--accent)"></i></span><span class="pct">${v}</span></div>`).join('')}
       <p>Issues naming each company, out of the last ${named}.</p></div>` : '';
+
+  // Developments (schema 3): ranked facts, grouped by kind. Each figure's numbers were
+  // checked against the cited sources by finalize; `derived` shows any arithmetic.
+  const KINDS = [['business', 'Business results'], ['tech', 'Technology'], ['customer', 'Customers'], ['moat', 'Moats']];
+  const devCard = d => `<article class="dev">
+      ${d.company ? `<div class="who">${d.ticker ? `<b>${esc(d.ticker)}</b>` : ''}${esc(d.company)}</div>` : ''}
+      ${d.direction ? `<span class="dir ${esc(d.direction)}">Moat ${esc(d.direction)}</span>` : ''}
+      <h3>${esc(d.headline)}</h3>
+      ${d.figures.length ? `<div class="figs">${d.figures.map(g => `<div><span class="fv">${esc(g.value)}</span><span class="fl">${esc(g.label)}</span>${g.derived ? `<span class="fd">= ${esc(g.derived)}</span>` : ''}</div>`).join('')}</div>` : ''}
+      <p>${esc(d.so_what)}</p>
+      <div class="src">${d.sources.map((x, i) => `<a href="${href(x.url)}">${esc(x.source)}</a>${refs([d.refs[i]])}`).join(', ')}</div>
+    </article>`;
+  const devHtml = issue.developments ? KINDS.map(([k, label]) => {
+      const rows = issue.developments.filter(d => d.kind === k);
+      return `<section id="${k}"><h2>${label}</h2>${rows.length ? `<div class="devs">${rows.map(devCard).join('')}</div>` : '<p class="none">Nothing cleared the bar today.</p>'}</section>`;
+    }).join('') : '';
+
+  // Consensus (schema 3): shown only when finalize verified a supermajority from per-comment labels.
+  const consHtml = issue.consensus?.length ? `<section id="consensus"><h2>Where HN agreed</h2>${issue.consensus.map(c => {
+      const sub = c.agree + c.disagree;
+      return `<article class="cons">
+        <div class="meta"><a href="${href(c.hn_url)}">${esc(c.title)}</a> · ${c.points.toLocaleString()} points · ${c.num_comments.toLocaleString()} comments</div>
+        <p class="pos">${esc(c.position)}</p>
+        <div class="vote" role="img" aria-label="${c.agree} agree, ${c.disagree} disagree"><i class="a" style="width:${(c.agree / sub * 100).toFixed(1)}%"></i><i class="d" style="width:${(c.disagree / sub * 100).toFixed(1)}%"></i></div>
+        <p class="meta">${c.agree} of ${sub} substantive comments agree (${pct(c.share)}); ${c.aside} aside, ${c.sample} sampled from the most-replied top-level comments.</p>
+        <p>${esc(c.reasoning)}</p>
+        ${c.quote ? `<blockquote><p>${esc(c.quote.text)}</p><footer><a href="${href(c.quote.url)}">${esc(c.quote.author)}</a> · ${c.quote.replies} replies</footer></blockquote>` : ''}
+      </article>`; }).join('')}</section>` : '';
 
   const f = issue.future;
   const futureHtml = f ? `<section id="future" class="bleed post"><div>
@@ -299,7 +352,7 @@ function render(issue) {
     </div></section>` : '';
 
   const stanceChip = s => `<span class="chip ${s === 'other' || s === 'skeptic' ? 'lt' : ''}" style="--c:var(--${esc(s)})">${STANCE[s] || esc(s)}</span>`;
-  const threads = issue.threads.map(t => `
+  const threads = (issue.threads || []).map(t => `
     <article class="thread">
       <h3><a href="${href(t.hn_url)}">${esc(t.title)}</a></h3>
       <div class="meta">${t.points.toLocaleString()} points · ${t.num_comments.toLocaleString()} comments · #${t.rank} on the day · <a href="${href(t.url)}">${esc(t.domain)}</a></div>
@@ -324,37 +377,43 @@ function render(issue) {
   <div class="cols">
     <div>
       <section id="read" class="read"><h2>The read</h2>${readHtml}</section>
-      <section id="threads"><h2>What the valley is arguing about</h2>${threads}</section>
+      ${devHtml}
+      ${threads ? `<section id="threads"><h2>What the valley is arguing about</h2>${threads}</section>` : ''}
     </div>
     <aside>${rail}${tallyHtml}</aside>
   </div>
+  ${consHtml}
   ${futureHtml}
-  <section id="front"><h2>HN’s day: top ${hn.top_n} by points, AI in orange</h2><ol class="hn">${front}</ol></section>
-  <section id="shipped"><h2>Shipped</h2>${list(issue.shipped, 'what', 'why', src)}</section>
-  <section id="essays"><h2>The essays</h2>${list(issue.essays, 'title', 'gist', src)}</section>
-  <section id="research"><h2>Research frontier</h2>${list(issue.research, 'title', 'gist')}</section>
-  <section id="city"><h2>The city</h2>${list(issue.city, 'title', 'gist')}</section>
   ${benHtml !== null ? `<section id="book" class="ben"><h2>Who benefits disproportionately</h2>${benHtml}</section>` : `<section id="book" class="book"><h2>For the book</h2>${issue.for_the_book.length
       ? `<div class="items">${issue.for_the_book.map(b => `<div class="item"><h3>${b.tickers.map(t => `<span class="tick">${esc(t)}</span>`).join('')}${b.url ? `<a href="${href(b.url)}">${esc(b.theme)}</a>` : esc(b.theme)}</h3><p>${esc(b.note)}</p></div>`).join('')}</div>
          <p class="meta">Read-throughs from the day’s items, not recommendations.</p>`
       : '<p class="meta">No public-market read-through today.</p>'}</section>`}
+  ${issue.shipped ? `<section id="shipped"><h2>Shipped</h2>${list(issue.shipped, 'what', 'why', src)}</section>` : ''}
+  <section id="essays"><h2>The essays</h2>${list(issue.essays, 'title', 'gist', src)}</section>
+  <section id="research"><h2>Research frontier</h2>${list(issue.research, 'title', 'gist')}</section>
+  <section id="city"><h2>The city</h2>${list(issue.city, 'title', 'gist')}</section>
+  <section id="front"><h2>HN’s day: top ${hn.top_n} by points, AI in orange</h2><ol class="hn">${front}</ol></section>
   ${q ? `<section class="qotd"><p>“${esc(q.text)}”</p><div class="meta"><a href="${href(q.url)}">${esc(q.author)}</a> on Hacker News</div></section>` : ''}
   ${srcHtml}
   <section id="archive"><h2>Archive</h2><ul class="archive">${INDEX.issues.map(r => `<li class="${r.date === issue.date ? 'cur' : ''}"><button data-date="${esc(r.date)}">
       <span class="meta">${esc(shortDate(r.date))}</span><span class="h">${esc(r.headline)}</span><span class="tt">${esc(r.temperature)}</span></button></li>`).join('')}</ul></section>
   <details><summary>How this is made</summary>
-    <p>Every morning a script pulls Hacker News stories from the past 24 hours, the most-replied top-level comments on the eight biggest AI threads, new posts from the tracked Bay Area AI writers, Techmeme and TechCrunch AI headlines, the San Francisco Standard, and Hugging Face’s top daily papers. AI share is computed by a published keyword classifier over HN’s top ${hn.top_n} stories by points; “attention” weights each story by its points. Claude then writes the issue from that packet, and a validator rejects any link that is not in the collected data and any quote that is not a verbatim excerpt of the cited comment. The temperature is Claude’s judgment on a fixed rubric, anchored to these numbers.</p>
+    <p>Every morning a script pulls new announcements from the labs and chip makers, reported news from Techmeme, The Information and TechCrunch, posts from the tracked Bay Area AI analysts, Hugging Face’s top daily papers, the San Francisco Standard, and Hacker News stories from the past 24 hours with comment samples from the biggest AI threads. Claude writes the issue from that packet. A validator then rejects any link that is not in the collected data, any figure whose numbers do not appear in the sources it cites, and any use of an HN comment as evidence. HN opinion appears only as a consensus item, and only when at least 75% of five or more substantive sampled comments agree, counted by code from per-comment labels. AI share is a published keyword classifier over HN’s top ${hn.top_n} stories, weighted by points. The temperature is Claude’s judgment on a fixed rubric.</p>
     <p class="meta">Collected ${esc(new Date(m.generated_at).toLocaleString('en-US',{timeZone:'America/Los_Angeles',dateStyle:'medium',timeStyle:'short'}))} PT. Feeds read since ${esc(new Date(m.feeds_since).toLocaleString('en-US',{timeZone:'America/Los_Angeles',dateStyle:'medium',timeStyle:'short'}))} PT.</p>
     ${issue.sources ? '' : `<ul>${health}</ul>`}
     <p>Each issue also carries a scenario of where today’s signals lead, with its assumptions and what would break it, and a list of companies positioned to benefit disproportionately, each tied to evidence in the day’s sources.</p>
   </details>`;
 }
 
+// Sections vary by issue (schema version, empty consensus), so the nav tracks what rendered.
+const syncNav = () => document.querySelectorAll('#nav [data-go]').forEach(b => { b.hidden = !document.getElementById(b.dataset.go); });
+
 async function show(date) {
   const row = INDEX.issues.find(r => r.date === date) || INDEX.issues[0];
   try {
     cache[row.date] ??= await getJSON(`issues/${row.date}.json`);
     render(cache[row.date]);
+    syncNav();
   } catch (e) {
     $('main').innerHTML = `<div class="state">Couldn’t load the issue for ${esc(row.date)}: ${esc(e.message)}</div>`;
   }

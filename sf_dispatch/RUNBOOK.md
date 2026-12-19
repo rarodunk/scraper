@@ -6,8 +6,8 @@ each morning's issue. A human can follow it by hand too. Pipeline:
     collect (code) -> brief.md -> draft (Claude) -> finalize (code: validate + enrich) -> publish (artifact)
 
 The code is deterministic and does all counting. Claude only reads and writes
-prose, and finalize rejects any link or quote that does not trace back to
-collected data.
+prose, and finalize rejects any link, figure or quote that does not trace back
+to collected data, and any use of an HN comment as evidence.
 
 Artifact (the reading surface): slug `2e846491-cb86-44b2-a65d-1843f8ac032c`,
 link `https://claude.ai/artifact/6kAH6PMv2YfiHaWyTFYamR`, files:
@@ -54,83 +54,157 @@ with a short message saying so. Never write an issue from memory.
 
 ## 4. Read `out/brief.md` in full
 
-The brief has: hard metrics, HN's top 30 by points over 24h with AI tags,
-the long tail of AI stories, the most-replied top-level comments on the
-biggest AI threads (ids like `c50961543`), every new post from the tracked
-writers, the headline river, SF local news, Hugging Face's top papers, and
-source health. Only allowed hosts are reachable, so do not try to open
-the linked articles. Work from the brief.
+The brief is ordered by priority: hard metrics, then primary announcements
+from the labs and chip makers, the reported-news river (Techmeme, The
+Information, TechCrunch AI), the writers and analysts, Hugging
+Face's top papers, HN's top 30 stories (a discovery list), HN comment samples
+(for consensus detection only), SF local news, and source health. Only
+allowed hosts are reachable, so do not try to open the linked articles. Work
+from the brief.
 
 ## 5. Write `out/issue.draft.json`
 
-### Who it's for and the voice
+### Who it's for and what matters
 
-The reader runs a public-equities portfolio and wants to feel what it is
-like to live in San Francisco, in the middle of the AI acceleration, every
-morning: what people are building, what they argue about, what they fear,
-what the city feels like. Write as a sharp SF local who works in AI, filing
-a morning note to a friend who is fluent in tech and finance. Be concrete:
-names, numbers, quotes. Wry is fine; hype is not.
+The reader runs a public-equities portfolio and wants to live, every morning,
+inside the AI acceleration as it looks from San Francisco. What they care
+about, in order:
 
-Writing rules: no rhetorical flourishes ("It's not X, it's Y", "Here's the
-thing", "The best part?"), no staccato fragments for drama, no clichéd
-openers, no buzzwords, no exclamation marks, no emoji, no em-dashes for
-effect. Natural cadence, present tense, each paragraph makes one point. If
-the classifier mis-tagged something that matters, say so.
+1. Business results: revenue, ARR, growth rates, margins, customer counts,
+   usage, capex, pricing, big contracts. Numbers a company reported or a
+   credible outlet reported about it.
+2. Technology developments: model and chip releases, benchmark jumps, cost
+   per token, capability firsts, papers that change what is possible.
+3. Customer outcomes strong enough to make you sit up: retention, expansion,
+   measured productivity, adoption curves, a named customer doing something
+   remarkable with the product. Vendor marketing without a number does not count.
+4. Moats: evidence that a company's advantage is widening or narrowing
+   (switching costs, data or distribution advantages, scale economics,
+   regulation, an open-weights release that erodes a closed lead).
+
+What they do not want is commentary about commentary. HN arguments,
+outrage cycles and comment counts are not developments. HN opinion earns a
+place only when a thread reaches an overwhelming consensus for stated
+reasons (see Consensus below). A controversy is worth covering only through
+its business or technical consequence, with that consequence sourced.
+
+Write as a sharp SF local who works in AI, filing a morning note to a
+friend fluent in tech and finance: names, numbers, mechanisms. Wry is fine;
+hype is not. Writing rules: no rhetorical flourishes ("It's not X, it's Y",
+"Here's the thing", "The best part?"), no staccato fragments for drama, no
+clichéd openers, no buzzwords, no exclamation marks, no emoji, no em-dashes
+for effect. Natural cadence, present tense, one point per paragraph.
 
 ### Schema
 
 ```jsonc
 {
   "date": "YYYY-MM-DD",                 // must equal the brief's date
-  "headline": "8-90 chars",             // goes on the billboard; say what the day was about
+  "headline": "8-90 chars",             // the day's most important development, not the loudest argument
   "dek": "one sentence, <= 240 chars",
   "temperature": 0-100,                 // see rubric
-  "mood": "1-5 words",                  // e.g. "Open-weights pride", "Safety backlash", "Launch-day euphoria"
-  "temperature_rationale": "1-2 sentences citing the hard metrics and >= 1 specific thread",
-  "the_read": [                         // 2-5 paragraphs: the vibe, synthesized across HN, writers, river and city
-    {"text": "one paragraph", "sources": ["url", "url"]}   // 1-5 urls from the brief backing THIS paragraph's claims
+  "mood": "1-5 words",                  // the day's theme, e.g. "Inference gets cheap", "Revenue catches up"
+  "temperature_rationale": "1-2 sentences citing the developments that set it",
+  "the_read": [                         // 2-4 paragraphs: what today's developments add up to
+    {"text": "one paragraph", "sources": ["url", "url"]}   // 1-5 urls backing THIS paragraph; no HN comments
   ],
-  "threads": [                          // 2-6 HN threads, biggest vibe first
+  "developments": [                     // 3-12, ranked most important first; see "Developments"
+    {"kind": "business",                // business | tech | customer | moat
+     "company": "Alibaba", "ticker": "BABA",    // both optional; ticker null if private or not applicable
+     "headline": "Alibaba's AI ARR passes ~$4.47B, three months ahead of its target",   // 10-140 chars, factual
+     "figures": [                       // 0-3; the numbers a PM would write down
+       {"label": "AI ARR", "value": "~$4.47B"},
+       {"label": "Claims vs 2025 avg", "value": "10.8x", "derived": "141 / 13"}   // arithmetic on sourced numbers
+     ],
+     "so_what": "1-2 sentences: what it changes about value capture, growth or durability",
+     "direction": "widening",           // REQUIRED for kind "moat": widening | narrowing
+     "sources": ["url"]}                // 1-3; at least one primary or reported source
+  ],
+  "consensus": [                        // 0-2, usually empty; see "Consensus"
     {"hn_id": 50960304,
-     "take": "2-3 sentences: what the room thinks and where it splits",
-     "quotes": [{"comment_id": "c50961543", "text": "verbatim excerpt, <= 320 chars", "stance": "alarmed"}]}  // 1-3 quotes
+     "position": "one sentence: what the room concluded",
+     "reasoning": "1-2 sentences: the strongest argument behind it",
+     "votes": {"c50961543": "agree", "c50961544": "disagree", "c50961545": "aside"},   // EVERY sampled comment of that thread
+     "quote": {"comment_id": "c50961543", "text": "verbatim excerpt, <= 320 chars, from an agree comment"}}
   ],
-  "shipped": [{"what": "...", "why": "one line", "url": "..."}],          // 0-8 launches, releases, rounds
-  "essays":  [{"title": "...", "gist": "1-2 sentences", "url": "..."}],   // 0-8 posts from the writers
+  "essays":  [{"title": "...", "gist": "1-2 sentences", "url": "..."}],   // 0-6 analyst/writer posts worth reading
   "research":[{"title": "...", "gist": "one line", "url": "..."}],        // 0-4 HF papers
   "city":    [{"title": "...", "gist": "one line", "url": "..."}],        // 0-4 SF Standard items
   "future": {                           // see "The future, from here"
-    "horizon": "Late 2028",             // 1-3 years out
+    "horizon": "Late 2028",
     "vision": ["scene paragraph", "economics paragraph"],      // 2-3 paragraphs
-    "assumptions": ["...", "...", "..."],                      // 3-5 explicit assumptions the vision depends on
-    "signals": [{"signal": "short label", "url": "..."}],      // 2-5 items from today that point this way
+    "assumptions": ["...", "...", "..."],                      // 3-5
+    "signals": [{"signal": "short label", "url": "..."}],      // 2-5 items from today
     "would_break_it": "1-2 sentences: what would make this wrong"
   },
   "beneficiaries": [                    // 0-6, usually 3-5; see "Who benefits disproportionately"
-    {"company": "Micron", "ticker": "MU",                      // ticker null for private companies
+    {"company": "Micron", "ticker": "MU",
      "mechanism": "scarce input",       // scarce input | toll road | distribution | operating leverage | second-order demand | regulatory moat
      "why": "1-2 sentences: why it captures MORE than its share of the value",
      "what_breaks_it": "one sentence",
      "evidence": ["url"]}               // 1-3 urls from today's brief
-  ],
-  "quote_of_the_day": {"comment_id": "c...", "text": "verbatim excerpt"},
-  "stances": {"c50961543": "alarmed", "...": "..."}   // label EVERY comment id in the brief (>= 80% required)
+  ]
 }
 ```
 
 Rules that finalize enforces:
-- Every `url` must be copied exactly from the brief (story url, HN url,
-  comment url, feed item url, or paper url).
-- Quote `text` must be a contiguous verbatim excerpt of that comment. You
-  may cut the start or end, never the middle. No paraphrase, no fixing typos.
-- `hn_id` must be a story id from the brief. Titles, points and comment
-  counts are filled in from data; don't bother writing them.
-- Every paragraph of `the_read` cites 1-5 sources: the urls whose facts it
-  uses. They render as numbered references, and finalize builds the issue's
-  Sources section from every url cited anywhere, with titles from the data.
-- Tickers are uppercase symbols (MU, BRK.B, 2330.TW); use null for a private
-  company.
+- Every `url` must be copied exactly from the brief (story url, HN url, feed
+  item url, or paper url).
+- HN comment urls are not evidence anywhere. They appear only inside a
+  consensus item. A development whose only source is an HN discussion page
+  is rejected: cite the story's own url or a feed item.
+- Every number in a figure's `value` must appear in the text the brief holds
+  for the cited sources (title plus excerpt). Write figures as the source
+  states them. If you compute something, put the arithmetic in `derived`
+  using sourced numbers; the page shows it.
+- A consensus item needs every sampled comment of its thread labelled, at
+  least 5 substantive (agree or disagree) labels, and at least 75% agree.
+  Finalize counts; if the bar is missed, drop the item rather than relabel.
+- Quote `text` must be a contiguous verbatim excerpt. You may cut the start
+  or end, never the middle.
+- Every paragraph of `the_read` cites 1-5 sources. They render as numbered
+  references, and finalize builds the Sources section from every url cited.
+- Tickers are uppercase symbols (MU, BRK.B, 2330.TW); null for private.
+
+### Developments
+
+The core of the issue. Rank by what a portfolio manager would most want to
+know, not by HN points. The bar is high: a development changes a number
+someone models (revenue, margin, cost, share, capacity) or changes what the
+technology can do. Funding rounds count only with a number that matters
+(valuation step-up, revenue multiple, strategic investor). Product launches
+count only with a capability, price or adoption figure. If nothing in a kind
+clears the bar, leave it empty; the page says so.
+
+- `business`: reported results and disclosures. Prefer the company's own
+  release (labs section) or a named outlet in the river. Say whether a
+  number is reported, guided, or leaked.
+- `tech`: what is newly possible or newly cheap, with the delta (tokens per
+  second, cost per token, benchmark score, context length, parameter count
+  on given hardware).
+- `customer`: outcomes at customers, with numbers. Jaw-dropping means a
+  result that would change a buyer's budget: an order-of-magnitude
+  productivity gain, retention or expansion rates far above software norms,
+  a usage curve going vertical, a customer replacing a whole function.
+- `moat`: evidence that an advantage is widening or narrowing, and through
+  which mechanism (switching costs, data, distribution, scale, regulation,
+  ecosystem). An open-weights model matching a closed one narrows a moat; a
+  restriction on competitors' use of a model is an attempt to widen one.
+
+`so_what` is the analyst's sentence: why this moves value, for whom, and
+how durable it is. Be explicit when evidence comes from an interested party
+(a vendor's own threat statistics, a company's self-reported metric).
+
+### Consensus
+
+Usually empty. Include a thread only if the sampled comments show an
+overwhelming majority for a position that is argued, not just felt
+(numbers, experience, mechanism). Label every sampled comment of that thread:
+`agree` with your stated position, `disagree`, or `aside` (jokes, tangents,
+questions, pure sentiment). The sample is the most-replied top-level
+comments, which tilts toward disagreement, so a consensus that clears 75%
+here is real. State the position so that the labels are unambiguous, and
+quote the comment that carries the best argument.
 
 ### The future, from here
 
@@ -141,8 +215,8 @@ SoMa, a startup's standup, a commute, a hospital, a classroom), specific
 enough to picture, with the technology in the background the way phones are
 now. The second paragraph is the economics: what got cheap, what got scarce,
 who captures the value and who doesn't, which ties to the beneficiaries. A
-third paragraph is optional. Extrapolate from today's items, not from
-generic futurism: each signal must be a url from the brief, and the vision
+third paragraph is optional. Extrapolate from today's developments, not from
+generic futurism: each signal must be a url from the brief (not an HN comment), and the vision
 must change when the news changes. Keep it plausible rather than utopian or
 doomer, put every load-bearing assumption in `assumptions`, and make
 `would_break_it` something observable (a capex pullback, a failed scaling
@@ -173,27 +247,22 @@ as a vendor's own threat statistics, say that in `why`. No price targets, valuat
 observations about who the news favours, not recommendations. On a day with
 nothing real, leave the list empty rather than stretch.
 
-### Stance labels (attitude toward AI acceleration itself)
-
-- `booster`: wants more and faster AI, impressed by progress, or objects to restrictions on capability or access
-- `builder`: hands-on and practical: using, benchmarking, comparing, running it locally; little ideology
-- `skeptic`: doubts AI is as capable or valuable as claimed; hype, bubble, quality complaints
-- `alarmed`: wants AI slowed or constrained: safety, power concentration, jobs, copyright, harm to kids
-- `other`: jokes, meta, off-topic, unclear
-
 ### Temperature rubric
 
-How hot is the acceleration vibe in SF today? Anchor on the hard metrics,
-then adjust for what the threads and writers are actually saying.
+How fast is the acceleration, judged by today's developments? Weigh hard
+business results and capability jumps most, adoption and moat shifts next,
+and HN attention share (in the hard metrics) only as a tiebreaker. Noise,
+outrage and policy theatre without a business or technical consequence do
+not raise it.
 
-- 0-20 winter: AI barely registers; little shipping; the conversation is elsewhere
-- 20-40 cool: incremental releases, business as usual, some fatigue
-- 40-60 normal 2026 day: steady shipping, mixed takes, AI is roughly a third of HN attention
-- 60-80 hot: a major release, policy fight or lab drama dominates; strong feelings in both directions
-- 80-100 singularity-adjacent: a frontier jump or paradigm moment and the whole city talks about one thing
+- 0-20 winter: no material results or releases; the news is elsewhere
+- 20-40 cool: incremental releases, no numbers that move a model
+- 40-60 normal 2026 day: steady shipping, a result or two worth writing down
+- 60-80 hot: a major release, a revenue or capex surprise, or a clear moat shift at a large company
+- 80-100 singularity-adjacent: a frontier jump or results that reset the whole industry's numbers
 
 The brief shows the previous issue's temperature. Move more than 15 points
-day over day only when the evidence clearly supports it, and say why.
+day over day only when the developments clearly support it, and say why.
 
 ## 6. Finalize
 
@@ -224,7 +293,8 @@ re-read with get_artifact and retry once.
 
 ## 8. Final message
 
-End with a short message: the headline, `temperature/100 · mood`, three or four
-sentences of the read, and the artifact link. If publishing failed, say so
+End with a short message: the headline, `temperature/100 · mood`, the top three
+developments in one line each (with their figures), whether any consensus
+item made it, and the artifact link. If publishing failed, say so
 in one line and paste the full contents of `out/publish/dispatch.md` instead,
 so the issue still reaches the reader. Do not commit or push anything.

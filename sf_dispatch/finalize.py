@@ -10,10 +10,14 @@ Writes out/publish/index.json and out/publish/issues/<date>.json
 The point of this step is auditability: the synthesizer writes prose, but
 every factual handle in the issue is checked or overwritten from source data.
   - every link must be a URL that appears in collected.json
+  - every number in a development's figures must appear in the text of the
+    sources it cites (or be shown as arithmetic on numbers that do)
+  - HN comments are never evidence: they may be cited only inside a consensus
+    item, and a consensus item must clear a supermajority bar that this file
+    computes from per-comment labels, not one the draft asserts
   - every quote must be a verbatim excerpt of the cited HN comment
   - story titles, points, comment counts, authors and permalinks are filled
     from collected.json, never taken from the draft
-  - every stance label must refer to a comment that was actually in the brief
 Any violation is a hard error (exit 1) with a list of what to fix.
 """
 
@@ -22,19 +26,30 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
-import sys
-
 import re
+import sys
 
 from .net import normalize_ws
 from .sources import FEEDS, HF_DAILY_PAPERS_URL
 
-STANCES = ("booster", "builder", "skeptic", "alarmed", "other")
+SCHEMA_VERSION = 3
+INDEX_KEEP = 730  # two years of compact index rows (~300 bytes each)
+
+# What counts as a development. Order is the page's section order.
+KINDS = ("business", "tech", "customer", "moat")
+MOAT_DIRECTIONS = ("widening", "narrowing")
 # Why a company captures more than its share of the value AI creates.
 MECHANISMS = ("scarce input", "toll road", "distribution", "operating leverage", "second-order demand", "regulatory moat")
 TICKER = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")  # MU, BRK.B, 2330.TW
-SCHEMA_VERSION = 2
-INDEX_KEEP = 730  # two years of compact index rows (~250 bytes each)
+
+# Consensus bar. The comment sample is the most-replied top-level comments,
+# which over-represents disagreement, so clearing this bar is conservative.
+VOTES = ("agree", "disagree", "aside")  # aside = jokes, tangents, questions: not counted
+CONSENSUS_MIN_SUBSTANTIVE = 5
+CONSENSUS_MIN_SHARE = 0.75
+
+# A number as written in prose: 4.47, 1,200, 91. Units and signs are ignored.
+NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
 
 class DraftError(Exception):
@@ -43,24 +58,40 @@ class DraftError(Exception):
         self.problems = problems
 
 
+def _norm_num(x: str) -> str:
+    """'1,200' -> '1200', '4.50' -> '4.5', '007' -> '7': compare numbers, not spellings."""
+    x = x.replace(",", "")
+    if "." in x:
+        x = x.rstrip("0").rstrip(".")
+    return x.lstrip("0") or "0"
+
+
+def _numbers(text: str) -> set[str]:
+    return {_norm_num(n) for n in NUMBER.findall(text or "")}
+
+
 def _lookups(collected: dict) -> tuple[dict, dict, dict, dict[str, dict]]:
-    """Index the collected data. `meta` maps every citable URL to a title and
-    source name taken from the data itself; it is both the allow-list for links
-    and what the Sources section is built from."""
+    """Index the collected data. `meta` maps every citable URL to a title,
+    source name, kind and the text we hold for it (used to check figures).
+    It is both the allow-list for links and what the Sources section is built from."""
     stories = {s["id"]: s for s in collected["hn"]["stories"]}
     comments = {cm["id"]: cm for t in collected["hn"]["threads"] for cm in t["comments"]}
     feed_by_url = {i["url"]: i for i in collected["feeds"]}
     meta: dict[str, dict] = {}
     for s in stories.values():
-        meta.setdefault(s["url"], {"title": s["title"], "source": s["domain"], "kind": "story"})
-        meta[s["hn_url"]] = {"title": s["title"], "source": "Hacker News", "kind": "hn"}
+        meta.setdefault(s["url"], {"title": s["title"], "source": s["domain"], "kind": "story", "text": s["title"]})
+        # Self posts (Ask HN) have url == hn_url, so they end up as kind "hn".
+        meta[s["hn_url"]] = {"title": s["title"], "source": "Hacker News", "kind": "hn", "text": s["title"]}
     for cm in comments.values():
         story = stories.get(cm["story_id"], {})
-        meta[cm["url"]] = {"title": f"{cm['author']} on “{story.get('title', '')}”", "source": "Hacker News comment", "kind": "comment"}
+        meta[cm["url"]] = {"title": f"{cm['author']} on “{story.get('title', '')}”", "source": "Hacker News comment",
+                           "kind": "comment", "text": cm["text"]}
     for i in feed_by_url.values():
-        meta[i["url"]] = {"title": i["title"], "source": i["source_name"], "kind": "feed"}
+        meta[i["url"]] = {"title": i["title"], "source": i["source_name"], "kind": "feed",
+                          "text": f"{i['title']}\n{i.get('excerpt', '')}"}
     for p in collected["papers"]:
-        meta[p["url"]] = {"title": p["title"], "source": "Hugging Face papers", "kind": "paper"}
+        meta[p["url"]] = {"title": p["title"], "source": "Hugging Face papers", "kind": "paper",
+                          "text": f"{p['title']}\n{p.get('summary', '')}"}
     return stories, comments, feed_by_url, meta
 
 
@@ -87,12 +118,7 @@ def _check_quote(q: dict, comments: dict, where: str, problems: list[str]) -> di
     if normalize_ws(text) not in normalize_ws(cm["text"]):
         problems.append(f"{where}: quote is not a verbatim excerpt of c{cid}: {text[:80]!r}")
         return None
-    out = {"comment_id": cid, "text": text, "author": cm["author"], "url": cm["url"], "replies": cm["replies"]}
-    if "stance" in q:
-        if q["stance"] not in STANCES:
-            problems.append(f"{where}: stance {q['stance']!r} not in {STANCES}")
-        out["stance"] = q["stance"]
-    return out
+    return {"comment_id": cid, "text": text, "author": cm["author"], "url": cm["url"], "replies": cm["replies"]}
 
 
 def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list[str]]:
@@ -115,20 +141,27 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         return v
 
     def check_url(u, where) -> bool:
+        """Allow-list check. HN comments are opinion, not evidence: outside a
+        consensus item they are rejected wherever a source is required."""
         if u not in meta:
             problems.append(f"{where}: url not in collected data: {u!r}")
             return False
+        if meta[u]["kind"] == "comment":
+            problems.append(f"{where}: HN comments are not evidence; cite the primary or reported source ({u})")
+            return False
         return True
+
+    def text(val, lo: int, hi: int, where: str) -> str:
+        v = str(val or "").strip()
+        if not lo <= len(v) <= hi:
+            problems.append(f"{where} must be {lo}-{hi} chars (is {len(v)})")
+        return v
 
     if draft.get("date") != metrics["date"]:
         problems.append(f"date {draft.get('date')!r} != collection date {metrics['date']!r}")
 
-    headline = need("headline", str).strip()
-    if not 8 <= len(headline) <= 90:
-        problems.append(f"headline must be 8-90 chars (is {len(headline)})")
-    dek = need("dek", str).strip()
-    if len(dek) > 240:
-        problems.append(f"dek must be <= 240 chars (is {len(dek)})")
+    headline = text(draft.get("headline"), 8, 90, "headline")
+    dek = text(draft.get("dek"), 1, 240, "dek")
     temperature = draft.get("temperature")
     if not isinstance(temperature, int) or not 0 <= temperature <= 100:
         problems.append("temperature must be an int 0-100")
@@ -136,11 +169,12 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
     if not mood or len(mood.split()) > 5:
         problems.append("mood must be 1-5 words")
     rationale = need("temperature_rationale", str).strip()
-    # The read: every paragraph carries the sources it rests on, rendered as numbered refs.
+
+    # The read: what today's developments add up to. Every paragraph carries its sources.
     the_read = []
     raw_read = need("the_read", list)
-    if not 2 <= len(raw_read) <= 5:
-        problems.append("the_read must be 2-5 paragraphs")
+    if not 2 <= len(raw_read) <= 4:
+        problems.append("the_read must be 2-4 paragraphs")
     for n, para in enumerate(raw_read):
         if not isinstance(para, dict) or not str(para.get("text") or "").strip():
             problems.append(f'the_read[{n}]: must be {{"text": ..., "sources": [urls]}}')
@@ -151,33 +185,108 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         refs = [cite(u) for k, u in enumerate(srcs) if check_url(u, f"the_read[{n}].sources[{k}]")]
         the_read.append({"text": para["text"].strip(), "refs": sorted(set(refs))})
 
-    # Threads: titles/points/links come from collected data, not the draft.
-    threads = []
-    for n, t in enumerate(need("threads", list)):
-        sid = _as_int(t.get("hn_id"))
-        s = stories.get(sid) if sid is not None else None
-        if s is None:
-            problems.append(f"threads[{n}]: hn_id {t.get('hn_id')!r} not in collected stories")
-            continue
-        quotes = [
-            q2 for k, q in enumerate(t.get("quotes") or [])
-            if (q2 := _check_quote(q, comments, f"threads[{n}].quotes[{k}]", problems))
-        ]
-        for q in quotes:
-            if q and comments[q["comment_id"]]["story_id"] != sid:
-                problems.append(f"threads[{n}]: quote c{q['comment_id']} belongs to a different story")
-        cite(s["hn_url"])
-        for q in quotes:
-            cite(q["url"])
-        threads.append({
-            "hn_id": sid, "title": s["title"], "url": s["url"], "hn_url": s["hn_url"], "domain": s["domain"],
-            "points": s["points"], "num_comments": s["num_comments"], "rank": s["rank"],
-            "take": (t.get("take") or "").strip(), "quotes": quotes,
+    # Developments: ranked, typed, sourced facts. The heart of the issue.
+    developments = []
+    raw_dev = need("developments", list)
+    if not 3 <= len(raw_dev) <= 12:
+        problems.append(f"developments must have 3-12 entries (has {len(raw_dev)})")
+    for n, dv in enumerate(raw_dev):
+        where = f"developments[{n}]"
+        kind = dv.get("kind")
+        if kind not in KINDS:
+            problems.append(f"{where}: kind {kind!r} not in {KINDS}")
+        dev_headline = text(dv.get("headline"), 10, 140, f"{where}.headline")
+        so_what = text(dv.get("so_what"), 1, 400, f"{where}.so_what")
+        ticker = dv.get("ticker")
+        if ticker is not None and not (isinstance(ticker, str) and TICKER.match(ticker)):
+            problems.append(f"{where}: ticker must be an uppercase symbol or null")
+        direction = dv.get("direction")
+        if kind == "moat" and direction not in MOAT_DIRECTIONS:
+            problems.append(f"{where}: a moat development needs direction in {MOAT_DIRECTIONS}")
+        srcs = dv.get("sources") or []
+        if not 1 <= len(srcs) <= 3:
+            problems.append(f"{where}: cite 1-3 sources (has {len(srcs)})")
+        ok_srcs = [u for k, u in enumerate(srcs) if check_url(u, f"{where}.sources[{k}]")]
+        # An HN discussion page alone is chatter about a thing, not the thing.
+        if ok_srcs and all(meta[u]["kind"] == "hn" for u in ok_srcs):
+            problems.append(f"{where}: needs a primary or reported source, not only an HN discussion page")
+        # Figures: every number must be traceable to the cited sources' text.
+        src_numbers = set().union(*(_numbers(meta[u]["text"]) for u in ok_srcs)) if ok_srcs else set()
+        figures = []
+        raw_figs = dv.get("figures") or []
+        if len(raw_figs) > 3:
+            problems.append(f"{where}: at most 3 figures")
+        for k, fg in enumerate(raw_figs):
+            label = text(fg.get("label"), 1, 40, f"{where}.figures[{k}].label")
+            value = text(fg.get("value"), 1, 24, f"{where}.figures[{k}].value")
+            derived = str(fg.get("derived") or "").strip()
+            # With `derived`, the operands are what must trace to the sources; the
+            # page shows the arithmetic so the reader can check it.
+            claimed = _numbers(derived or value)
+            missing = sorted(claimed - src_numbers)
+            if missing and ok_srcs:
+                problems.append(
+                    f"{where}.figures[{k}]: {missing} not found in the cited sources' text; state figures as the "
+                    "source does, or put the arithmetic on sourced numbers in 'derived'")
+            figures.append({"label": label, "value": value, **({"derived": derived} if derived else {})})
+        developments.append({
+            "rank": n + 1, "kind": kind, "company": str(dv.get("company") or "").strip(), "ticker": ticker,
+            "headline": dev_headline, "figures": figures, "so_what": so_what,
+            **({"direction": direction} if kind == "moat" else {}),
+            "sources": [{"url": u, "title": meta[u]["title"], "source": meta[u]["source"]} for u in ok_srcs],
+            "refs": [cite(u) for u in ok_srcs],
         })
-        if not threads[-1]["take"]:
-            problems.append(f"threads[{n}]: take is empty")
-    if not 2 <= len(draft.get("threads") or []) <= 6:
-        problems.append("threads must have 2-6 entries")
+
+    # Consensus: optional, and only when the room overwhelmingly agrees for stated
+    # reasons. The draft labels every sampled comment; this code does the counting.
+    consensus = []
+    raw_cons = draft.get("consensus") or []
+    if not isinstance(raw_cons, list) or len(raw_cons) > 2:
+        problems.append("consensus must be a list of 0-2 entries")
+        raw_cons = []
+    for n, c in enumerate(raw_cons):
+        where = f"consensus[{n}]"
+        sid = _as_int(c.get("hn_id"))
+        s = stories.get(sid) if sid is not None else None
+        sample = {cid: cm for cid, cm in comments.items() if cm["story_id"] == sid}
+        if s is None or not sample:
+            problems.append(f"{where}: hn_id {c.get('hn_id')!r} is not a thread with sampled comments")
+            continue
+        votes: dict[int, str] = {}
+        for k, v in (c.get("votes") or {}).items():
+            cid = _as_int(k)
+            if cid not in sample:
+                problems.append(f"{where}.votes: {k!r} is not a sampled comment of this thread")
+            elif v not in VOTES:
+                problems.append(f"{where}.votes[{k}]: {v!r} not in {VOTES}")
+            else:
+                votes[cid] = v
+        unlabelled = sorted(set(sample) - set(votes))
+        if unlabelled:
+            problems.append(f"{where}: label every sampled comment of the thread; missing {', '.join(f'c{i}' for i in unlabelled)}")
+        agree = sum(1 for v in votes.values() if v == "agree")
+        disagree = sum(1 for v in votes.values() if v == "disagree")
+        substantive = agree + disagree
+        if substantive < CONSENSUS_MIN_SUBSTANTIVE:
+            problems.append(f"{where}: only {substantive} substantive comments; a consensus needs >= {CONSENSUS_MIN_SUBSTANTIVE}. Drop it.")
+        elif agree / substantive < CONSENSUS_MIN_SHARE:
+            problems.append(f"{where}: {agree} of {substantive} substantive comments agree ({agree / substantive:.0%}); "
+                            f"below the {CONSENSUS_MIN_SHARE:.0%} bar, so not a consensus. Drop it.")
+        position = text(c.get("position"), 10, 200, f"{where}.position")
+        reasoning = text(c.get("reasoning"), 10, 400, f"{where}.reasoning")
+        quote = _check_quote(c.get("quote") or {}, comments, f"{where}.quote", problems)
+        if quote and votes.get(quote["comment_id"]) != "agree":
+            problems.append(f"{where}.quote: must come from a comment labelled agree in this thread")
+        cite(s["hn_url"])
+        if quote:
+            cite(quote["url"])
+        consensus.append({
+            "hn_id": sid, "title": s["title"], "url": s["url"], "hn_url": s["hn_url"], "domain": s["domain"],
+            "points": s["points"], "num_comments": s["num_comments"],
+            "position": position, "reasoning": reasoning,
+            "agree": agree, "disagree": disagree, "aside": len(votes) - substantive, "sample": len(sample),
+            "share": round(agree / substantive, 3) if substantive else 0.0, "quote": quote,
+        })
 
     def linked_list(key: str, fields: tuple[str, ...], lo: int, hi: int) -> list[dict]:
         rows = need(key, list)
@@ -199,8 +308,7 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
             out.append(row)
         return out
 
-    shipped = linked_list("shipped", ("what", "why"), 0, 8)
-    essays = linked_list("essays", ("title", "gist"), 0, 8)
+    essays = linked_list("essays", ("title", "gist"), 0, 6)
     research = linked_list("research", ("title", "gist"), 0, 4)
     city = linked_list("city", ("title", "gist"), 0, 4)
 
@@ -222,13 +330,13 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         ev = b.get("evidence") or []
         if not 1 <= len(ev) <= 3:
             problems.append(f"beneficiaries[{n}]: give 1-3 evidence urls from today's data")
-        refs = [cite(u) for k, u in enumerate(ev) if check_url(u, f"beneficiaries[{n}].evidence[{k}]")]
+        ok_ev = [u for k, u in enumerate(ev) if check_url(u, f"beneficiaries[{n}].evidence[{k}]")]
         beneficiaries.append({
             "company": str(b.get("company", "")).strip(), "ticker": ticker,
             "mechanism": b.get("mechanism"), "why": str(b.get("why", "")).strip(),
             "what_breaks_it": str(b.get("what_breaks_it", "")).strip(),
-            "evidence": [{"url": u, "title": meta[u]["title"], "source": meta[u]["source"]} for u in ev if u in meta],
-            "refs": refs,
+            "evidence": [{"url": u, "title": meta[u]["title"], "source": meta[u]["source"]} for u in ok_ev],
+            "refs": [cite(u) for u in ok_ev],
         })
 
     # The future, from here: a grounded scenario with its assumptions on the table.
@@ -260,48 +368,11 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
             "would_break_it": str(fut.get("would_break_it", "")).strip(),
         }
 
-    # Legacy (schema 1) field; still validated if a draft includes it.
-    book = []
-    for n, b in enumerate(draft.get("for_the_book") or []):
-        if not str(b.get("theme") or "").strip() or not str(b.get("note") or "").strip():
-            problems.append(f"for_the_book[{n}]: needs theme and note")
-        tickers = b.get("tickers") or []
-        if not isinstance(tickers, list) or not all(isinstance(x, str) and x.isupper() and len(x) <= 6 for x in tickers):
-            problems.append(f"for_the_book[{n}]: tickers must be a list of uppercase symbols")
-        row = {"theme": str(b.get("theme", "")).strip(), "note": str(b.get("note", "")).strip(), "tickers": tickers}
-        if b.get("url"):  # optional, but if given it must trace to collected data
-            check_url(b["url"], f"for_the_book[{n}]")
-            row["url"] = b["url"]
-        book.append(row)
-    if len(book) > 4:
-        problems.append("for_the_book must have <= 4 entries")
-
-    qotd = _check_quote(draft.get("quote_of_the_day") or {}, comments, "quote_of_the_day", problems)
-    if qotd:
-        cite(qotd["url"])
-
-    # Stances: one label per sampled comment -> the booster/skeptic split.
-    raw_stances = need("stances", dict)
-    stances: dict[str, str] = {}
-    for k, v in raw_stances.items():
-        cid = _as_int(k)
-        if cid not in comments:
-            problems.append(f"stances: {k!r} is not a sampled comment id")
-        elif v not in STANCES:
-            problems.append(f"stances[{k}]: {v!r} not in {STANCES}")
-        else:
-            stances[str(cid)] = v
-    coverage = len(stances) / len(comments) if comments else 1.0
-    if coverage < 0.8:
-        problems.append(f"stances cover {coverage:.0%} of {len(comments)} sampled comments; label at least 80%")
-    labelled = len(stances) or 1
-    stance_shares = {s: round(sum(1 for v in stances.values() if v == s) / labelled, 3) for s in STANCES}
-
     if problems:
         raise DraftError(problems)
 
-    if not essays and metrics["feeds"]["writers_posts"]:
-        warnings.append("no essays featured although writers posted")
+    if not any(d["kind"] == "business" for d in developments):
+        warnings.append("no business-result development today; fine if true, but check the labs and river sections")
     if not beneficiaries:
         warnings.append("no beneficiaries named")
 
@@ -309,7 +380,8 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
     feed_urls = {f.id: f.url for f in FEEDS}
     feed_urls.update({"hn": "https://news.ycombinator.com/", "hf": HF_DAILY_PAPERS_URL.replace("/api/", "/")})
     sources = {
-        "cited": [{"n": i, "url": u, **meta[u]} for i, u in enumerate(cited, start=1)],
+        # `text` is only for checking figures; it stays out of the published issue.
+        "cited": [{"n": i, "url": u, **{k: v for k, v in meta[u].items() if k != "text"}} for i, u in enumerate(cited, start=1)],
         "consulted": [{**h, "url": feed_urls.get(h["id"], "")} for h in metrics["source_health"]],
     }
 
@@ -323,19 +395,14 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         "mood": mood,
         "temperature_rationale": rationale,
         "the_read": the_read,
-        "threads": threads,
-        "shipped": shipped,
+        "developments": developments,
+        "consensus": consensus,
         "essays": essays,
         "research": research,
         "city": city,
         "future": future,
         "beneficiaries": beneficiaries,
-        "for_the_book": book,
         "sources": sources,
-        "quote_of_the_day": qotd,
-        "stances": stances,
-        "stance_shares": stance_shares,
-        "stance_sample": len(stances),
         "metrics": metrics,
         # Top 30 kept so the page can show the whole "front page" with AI rows marked.
         "hn_top": [
@@ -346,22 +413,36 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
     return issue, warnings
 
 
+KIND_LABELS = {"business": "Business results", "tech": "Technology", "customer": "Customers", "moat": "Moats"}
+
+
 def to_markdown(issue: dict, artifact_url: str = "") -> str:
     """Plain-markdown rendering: the fallback delivery if the artifact can't be
     published, and handy for reading the issue in a terminal."""
     m = issue["metrics"]["hn"]
+    refs = lambda ns: "".join(f"[{r}]" for r in ns)
     L = [f"# {issue['headline']}", "", f"*{issue['date']} · temperature {issue['temperature']}/100 · {issue['mood']}*", "",
          issue["dek"], "", f"_{issue['temperature_rationale']}_", ""]
-    L += [f"AI share of HN's top {m['top_n']}: {m['ai_share_points']:.0%} of points, {m['ai_count']} of {m['top_n']} stories.", ""]
-    L += ["## The read", ""] + [p["text"] + " " + "".join(f"[{r}]" for r in p["refs"]) + "\n" for p in issue["the_read"]]
-    L += ["## What the valley is arguing about", ""]
-    for t in issue["threads"]:
-        L += [f"### [{t['title']}]({t['hn_url']}) ({t['points']} pts, {t['num_comments']} comments)", "", t["take"], ""]
-        L += [f"> {q['text']} ([{q['author']}]({q['url']}))" + "\n" for q in t["quotes"]]
-    for key, label, a, b in (("shipped", "Shipped", "what", "why"), ("essays", "The essays", "title", "gist"),
-                             ("research", "Research frontier", "title", "gist"), ("city", "The city", "title", "gist")):
-        if issue[key]:
-            L += [f"## {label}", ""] + [f"- [{r[a]}]({r['url']}): {r[b]}" for r in issue[key]] + [""]
+    L += ["## The read", ""] + [p["text"] + " " + refs(p["refs"]) + "\n" for p in issue["the_read"]]
+    for kind in KINDS:
+        rows = [d for d in issue["developments"] if d["kind"] == kind]
+        if not rows:
+            continue
+        L += [f"## {KIND_LABELS[kind]}", ""]
+        for d in rows:
+            who = d["company"] + (f" ({d['ticker']})" if d["ticker"] else "") + ": " if d["company"] else ""
+            figs = "; ".join(f"{f['label']} {f['value']}" + (f" ({f['derived']})" if f.get("derived") else "") for f in d["figures"])
+            moat = f" [moat {d['direction']}]" if d.get("direction") else ""
+            L += [f"- {who}{d['headline']}{moat}{' · ' + figs if figs else ''}. {d['so_what']} {refs(d['refs'])}"]
+        L.append("")
+    if issue["consensus"]:
+        L += ["## Consensus on HN", ""]
+        for c in issue["consensus"]:
+            L += [f"- [{c['title']}]({c['hn_url']}): {c['position']} ({c['agree']} of {c['agree'] + c['disagree']} "
+                  f"substantive comments agree.) {c['reasoning']}"]
+            if c["quote"]:
+                L += [f"  > {c['quote']['text']} ([{c['quote']['author']}]({c['quote']['url']}))"]
+        L.append("")
     f = issue.get("future")
     if f:
         L += [f"## The future, from here: {f['horizon']}", ""] + [v + "\n" for v in f["vision"]]
@@ -372,17 +453,13 @@ def to_markdown(issue: dict, artifact_url: str = "") -> str:
         L += ["## Who benefits disproportionately", ""]
         for b in issue["beneficiaries"]:
             ev = ", ".join(f"[{e['source']}]({e['url']})" for e in b["evidence"])
-            L += [f"- **{b['company']}** ({b['ticker'] or 'private'}, {b['mechanism']}): {b['why']} Breaks if: {b['what_breaks_it']} Evidence: {ev}"]
+            L += [f"- {b['company']} ({b['ticker'] or 'private'}, {b['mechanism']}): {b['why']} Breaks if: {b['what_breaks_it']} Evidence: {ev}"]
         L.append("")
-    if issue["for_the_book"]:
-        L += ["## For the book", ""]
-        L += [f"- {r['theme']}{' (' + ', '.join(r['tickers']) + ')' if r['tickers'] else ''}: {r['note']}" for r in issue["for_the_book"]]
-        L.append("")
-    q = issue["quote_of_the_day"]
-    if q:
-        L += ["## Quote of the day", "", f"> {q['text']}", f"> ([{q['author']}]({q['url']}))", ""]
-    if issue.get("sources"):
-        L += ["## Sources", ""] + [f"{c['n']}. [{c['title']}]({c['url']}) ({c['source']})" for c in issue["sources"]["cited"]] + [""]
+    for key, label in (("essays", "The essays"), ("research", "Research frontier"), ("city", "The city")):
+        if issue[key]:
+            L += [f"## {label}", ""] + [f"- [{r['title']}]({r['url']}): {r['gist']}" for r in issue[key]] + [""]
+    L += [f"AI share of HN's top {m['top_n']}: {m['ai_share_points']:.0%} of points, {m['ai_count']} of {m['top_n']} stories.", ""]
+    L += ["## Sources", ""] + [f"{c['n']}. [{c['title']}]({c['url']}) ({c['source']})" for c in issue["sources"]["cited"]] + [""]
     if artifact_url:
         L += [f"[Open the dispatch]({artifact_url})"]
     return "\n".join(L)
@@ -401,7 +478,8 @@ def index_entry(issue: dict) -> dict:
         "ai_share_points": m["hn"]["ai_share_points"],
         "ai_share_count": m["hn"]["ai_share_count"],
         "ai_share_comments": m["hn"]["ai_share_comments"],
-        "stance_shares": issue["stance_shares"],
+        # Developments per kind: what kind of day it was, for the archive.
+        "developments": {k: sum(1 for d in issue.get("developments") or [] if d["kind"] == k) for k in KINDS},
         # Ticker, or company name for private ones: feeds the "most-named" tally on the page.
         "beneficiaries": [b["ticker"] or b["company"] for b in issue.get("beneficiaries") or []],
     }
@@ -439,13 +517,15 @@ def main(argv: list[str] | None = None) -> int:
     (pub / "issues").mkdir(parents=True, exist_ok=True)
     issue_path = pub / "issues" / f"{issue['date']}.json"
     issue_path.write_text(json.dumps(issue, ensure_ascii=False, separators=(",", ":")))
-    (pub / "index.json").write_text(json.dumps(update_index(index, issue), ensure_ascii=False, indent=1))
+    new_index = update_index(index, issue)
+    (pub / "index.json").write_text(json.dumps(new_index, ensure_ascii=False, indent=1))
     (pub / "dispatch.md").write_text(to_markdown(issue, args.artifact_url))
 
     for w in warnings:
         print(f"warning: {w}")
-    print(f"ok: {issue_path} ({issue_path.stat().st_size // 1024} KB), index rows {len(update_index(index, issue)['issues'])}")
-    print(f"headline: {issue['headline']} | temp {issue['temperature']} | mood {issue['mood']}")
+    counts = ", ".join(f"{k} {v}" for k, v in index_entry(issue)["developments"].items())
+    print(f"ok: {issue_path} ({issue_path.stat().st_size // 1024} KB), index rows {len(new_index['issues'])}")
+    print(f"headline: {issue['headline']} | temp {issue['temperature']} | developments: {counts} | consensus {len(issue['consensus'])}")
     return 0
 
 

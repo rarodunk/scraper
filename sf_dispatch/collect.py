@@ -7,7 +7,8 @@ Writes:
     out/collected.json  full raw data (the audit trail; every link and quote in
                         the finished issue must trace back to this file)
     out/metrics.json    hard numbers + deltas vs prior issues + source health
-    out/brief.md        compact reading packet for the synthesizer (~15-25k tokens)
+    out/brief.md        compact reading packet for the synthesizer (~20-30k tokens), ordered
+                        labs -> river -> writers -> papers -> HN stories -> HN comments -> city
 
 `--index` is the archive index from the live artifact. It supplies the previous
 run time (so feeds are read from where the last issue stopped, with no gaps or
@@ -108,7 +109,7 @@ def run(out_dir: pathlib.Path, index_path: str | None, now: dt.datetime | None =
             hn = hn_future.result()
             health.append({"source": "Hacker News", "id": "hn", "ok": True, "items": len(hn["stories"])})
         except Exception as e:
-            # HN is the spine of the dispatch; without it the issue isn't worth writing.
+            # HN supplies the attention metrics and the trend line; without it the run stops.
             print(f"FATAL: Hacker News collection failed: {e}", file=sys.stderr)
             raise
         try:
@@ -129,6 +130,7 @@ def run(out_dir: pathlib.Path, index_path: str | None, now: dt.datetime | None =
             "items": len(feed_items),
             "ai_items": sum(1 for i in feed_items if i["ai_buckets"]),
             "writers_posts": sum(1 for i in feed_items if i["group"] == "writers"),
+            "labs_posts": sum(1 for i in feed_items if i["group"] == "labs"),
         },
         "source_health": health,
         "hn_errors": hn["errors"],
@@ -179,36 +181,13 @@ def render_brief(c: dict, m: dict) -> str:
         w(f"- trailing 7-issue avg points share {_pct(d['ai_share_points_7issue_avg'])}; today {d['ai_share_points_vs_7issue_avg_pp']:+.1f}pp vs avg")
     if not d.get("prior_issues"):
         w("- No prior issues: this is the first dispatch, so there are no deltas.")
-    w(f"- Feed posts in window: {m['feeds']['items']} ({m['feeds']['writers_posts']} from writers, {m['feeds']['ai_items']} AI-tagged)")
+    w(f"- Feed posts in window: {m['feeds']['items']} ({m['feeds'].get('labs_posts', 0)} from labs, "
+      f"{m['feeds']['writers_posts']} from writers, {m['feeds']['ai_items']} AI-tagged)")
     w("")
 
-    w(f"## HN: the day's top {HN_TOP_N} by points (AI tags from a keyword classifier; you may disagree, say so)")
-    w("| # | pts | cmts | AI | title | domain | id |")
-    w("|---|---|---|---|---|---|---|")
-    for s in hn["stories"][:HN_TOP_N]:
-        tag = ",".join(s["ai_buckets"]) or "-"
-        w(f"| {s['rank']} | {s['points']} | {s['num_comments']} | {tag} | {s['title'].replace('|', '/')} | {s['domain']} | {s['id']} |")
-    w("")
-    longtail = [s for s in hn["stories"][HN_TOP_N:] if s["ai_buckets"] and s["points"] >= 20]
-    if longtail:
-        w(f"## HN: other AI stories in the window (rank > {HN_TOP_N}, >= 20 pts)")
-        for s in longtail[:40]:
-            w(f"- [{s['points']} pts, {s['num_comments']} cmts] {s['title']} ({s['domain']}) id={s['id']}")
-        w("")
-
-    w("## HN threads: most-replied top-level comments on the biggest AI stories")
-    w("Comment ids are what you cite. Quotes in the issue must be verbatim excerpts of these texts.")
-    by_id = {s["id"]: s for s in hn["stories"]}
-    for t in hn["threads"]:
-        s = by_id[t["story_id"]]
-        w(f"### {s['title']}  ({s['points']} pts, {s['num_comments']} cmts)")
-        w(f"story_id={s['id']} url={s['url']} hn={s['hn_url']}")
-        for cm in t["comments"]:
-            w(f"- **c{cm['id']}** by {cm['author']} ({cm['replies']} replies): {cm['text']}")
-        w("")
-
-    groups = [("writers", "Writers (Bay Area / AI frontier)"), ("river", "The river (headline feeds)"), ("city", "The city (SF local)")]
-    for g, label in groups:
+    # Order = priority. Developments come from labs, the river, writers and papers;
+    # HN stories are a discovery list; HN comments only feed consensus detection.
+    def feed_group(g: str, label: str) -> None:
         items = [i for i in c["feeds"] if i["group"] == g]
         w(f"## {label}: {len(items)} items")
         for i in items:
@@ -219,12 +198,45 @@ def render_brief(c: dict, m: dict) -> str:
                 w(i["excerpt"])
             w("")
 
+    feed_group("labs", "Labs and chip makers (primary announcements)")
+    feed_group("river", "The river (reported news: business results, deals, launches)")
+    feed_group("writers", "Writers and analysts (Bay Area / AI frontier)")
+
     w(f"## Research: Hugging Face daily papers (top {len(c['papers'])} by upvotes)")
     for p in c["papers"]:
         org = f", {p['organization']}" if p.get("organization") else ""
         w(f"- [{p['upvotes']} upvotes{org}] {p['title']}: {p['url']}")
         w(f"  {p['summary']}")
     w("")
+
+    w(f"## HN: the day's top {HN_TOP_N} by points (a discovery list; AI tags from a keyword classifier)")
+    w("Story urls point at the primary source and may back a development; HN discussion is not evidence.")
+    w("| # | pts | cmts | AI | title | domain | id |")
+    w("|---|---|---|---|---|---|---|")
+    for s in hn["stories"][:HN_TOP_N]:
+        tag = ",".join(s["ai_buckets"]) or "-"
+        w(f"| {s['rank']} | {s['points']} | {s['num_comments']} | {tag} | {s['title'].replace('|', '/')} | {s['domain']} | {s['id']} |")
+    w("")
+    longtail = [s for s in hn["stories"][HN_TOP_N:] if s["ai_buckets"] and s["points"] >= 20]
+    if longtail:
+        w(f"## HN: other AI stories in the window (rank > {HN_TOP_N}, >= 20 pts)")
+        for s in longtail[:40]:
+            w(f"- [{s['points']} pts, {s['num_comments']} cmts] {s['title']} ({s['domain']}) url={s['url']} id={s['id']}")
+        w("")
+
+    w("## HN comment samples (for consensus detection only)")
+    w("The most-replied top-level comments on the biggest AI threads. Use them only to test whether a")
+    w("thread reached an overwhelming, reasoned consensus (see RUNBOOK); never as evidence for a development.")
+    by_id = {s["id"]: s for s in hn["stories"]}
+    for t in hn["threads"]:
+        s = by_id[t["story_id"]]
+        w(f"### {s['title']}  ({s['points']} pts, {s['num_comments']} cmts, {len(t['comments'])} sampled)")
+        w(f"story_id={s['id']} url={s['url']} hn={s['hn_url']}")
+        for cm in t["comments"]:
+            w(f"- **c{cm['id']}** by {cm['author']} ({cm['replies']} replies): {cm['text']}")
+        w("")
+
+    feed_group("city", "The city (SF local)")
 
     quiet = [h["source"] for h in m["source_health"] if h["ok"] and h["items"] == 0]
     broken = [f"{h['source']} ({h.get('error', '')})" for h in m["source_health"] if not h["ok"]]
