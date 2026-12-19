@@ -44,6 +44,9 @@ class FeedSource:
 # Article fetch for thin feeds. 2,500 chars is roughly the first six to eight
 # paragraphs of a lab post: the claim, the method and the headline numbers, before
 # the acknowledgements. Up to 21 items/day across the five feeds, ~50 KB of brief.
+# TechCrunch (128-char deks) gets a smaller budget: ten items a day, mostly news.
+# Spectrum and The Robot Report ship full posts in the feed, so they need no
+# fetch, only a larger max_chars: deployments carry their numbers past the dek.
 ARTICLE_THIN_CHARS = 400
 ARTICLE_CHARS = 2500
 
@@ -69,9 +72,9 @@ FEEDS: list[FeedSource] = [
     FeedSource("raschka", "Ahead of AI", "https://magazine.sebastianraschka.com/feed",
                "frontier", "Sebastian Raschka; how new LLM architectures and training recipes actually work", max_items=2, max_chars=900),
     FeedSource("spectrum_ai", "IEEE Spectrum AI", "https://spectrum.ieee.org/feeds/topic/artificial-intelligence.rss",
-               "frontier", "Engineering-grade reporting on AI, chips and compute", max_items=5, max_chars=500),
+               "frontier", "Engineering-grade reporting on AI, chips and compute", max_items=5, max_chars=1500),
     FeedSource("robot_report", "The Robot Report", "https://www.therobotreport.com/feed/",
-               "frontier", "Robotics and physical AI: deployments, funding, humanoids", max_items=5, max_chars=400),
+               "frontier", "Robotics and physical AI: deployments, funding, humanoids", max_items=5, max_chars=2000),
     # --- writers -----------------------------------------------------------
     FeedSource("simonw", "Simon Willison", "https://simonwillison.net/atom/everything/",
                "writers", "Hands-on LLM tinkerer; logs every model release and tool the day it ships", max_items=8, max_chars=700),
@@ -109,7 +112,7 @@ FEEDS: list[FeedSource] = [
     FeedSource("theinformation", "The Information", "https://www.theinformation.com/feed",
                "river", "Scoops on private-company revenue, ARR, customers and deals (paywalled; headline + teaser)", max_items=10, max_chars=500),
     FeedSource("techcrunch_ai", "TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/",
-               "river", "AI funding rounds and launches", max_items=10, max_chars=300),
+               "river", "AI funding rounds, launches and deployments", max_items=10, max_chars=300, article_chars=1500),
     # --- city --------------------------------------------------------------
     FeedSource("sfstandard", "The San Francisco Standard", "https://sfstandard.com/feed/",
                "city", "SF local news; Waymos, AI billboards, housing, parties, the street-level city", max_items=15, max_chars=300),

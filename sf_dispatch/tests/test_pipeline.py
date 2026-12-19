@@ -96,6 +96,29 @@ class Feeds(unittest.TestCase):
         self.assertEqual((i.excerpt, i.excerpt_from), ("Hello", "feed"))
 
 
+class Fetch(unittest.TestCase):
+    def test_unrequested_gzip_body_is_decompressed(self):
+        import gzip, urllib.request
+        from sf_dispatch import net
+
+        class Resp:  # what urllib hands back when a CDN gzips without being asked
+            def __init__(self, body, enc):
+                self.body, self.headers = body, {"Content-Encoding": enc} if enc else {}
+            def read(self):
+                return self.body
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+        orig = urllib.request.urlopen
+        try:
+            for enc in ("gzip", None):  # with the header, and with only the magic bytes
+                urllib.request.urlopen = lambda req, timeout=None: Resp(gzip.compress(b"<rss/>"), enc)
+                self.assertEqual(net.fetch_bytes("https://example.com/feed"), b"<rss/>")
+        finally:
+            urllib.request.urlopen = orig
+
+
 class Article(unittest.TestCase):
     def test_keeps_article_prose_and_lists_drops_chrome(self):
         html = ('<nav><p>Research. Products. Business. Developers. Company. Foundation. Log in to try it, then explore.</p></nav>'
@@ -370,6 +393,19 @@ class Finalize(unittest.TestCase):
         self.assertEqual(issue["developments"][2]["figures"][0]["derived"], "4.47B / 12")
         p = self._problems(use("4.47B / 7", "~$639M"))
         self.assertIn("['7'] not found", p)
+
+    def test_source_number_words_back_digit_figures(self):
+        c = copy.deepcopy(COLLECTED)
+        c["feeds"][0]["excerpt"] += " Setup takes roughly five turns and runs twice as fast."
+        d = copy.deepcopy(DRAFT)
+        d["developments"][0]["figures"].append({"label": "Turns", "value": "~5"})
+        d["developments"][2]["figures"].append({"label": "Speed", "value": "2x"})
+        issue, _ = build_issue(d, c, METRICS)
+        self.assertEqual(issue["developments"][0]["figures"][2]["value"], "~5")
+        d["developments"][0]["figures"][2]["value"] = "~6"
+        with self.assertRaises(DraftError) as cm:
+            build_issue(d, c, METRICS)
+        self.assertIn("['6'] not found", " | ".join(cm.exception.problems))
 
     def test_prose_numbers_are_flagged_not_rejected(self):
         # The fixture's frontier prose says 95B and a 24GB card; its source says neither.

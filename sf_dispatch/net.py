@@ -4,6 +4,7 @@ context honours SSL_CERT_FILE, which is how the cloud proxy's CA gets trusted.""
 
 from __future__ import annotations
 
+import gzip
 import html
 import json
 import re
@@ -30,7 +31,13 @@ def fetch_bytes(url: str, timeout: float = 30.0, retries: int = 2) -> bytes:
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.read()
+                body = resp.read()
+                # Some CDNs (seen on deepmind.google) gzip the body even though we never
+                # sent Accept-Encoding, and urllib does not decompress. Check the magic
+                # bytes too, in case the header is missing.
+                if resp.headers.get("Content-Encoding", "").lower() == "gzip" or body[:2] == b"\x1f\x8b":
+                    body = gzip.decompress(body)
+                return body
         except urllib.error.HTTPError as e:
             last_err = f"HTTP {e.code}"
             if 400 <= e.code < 500 and e.code != 429:

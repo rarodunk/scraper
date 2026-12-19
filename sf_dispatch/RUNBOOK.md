@@ -207,7 +207,10 @@ Rules that finalize enforces:
   papers, and for HN stories only the title plus any Show/Ask HN post text.
   Lab and research posts whose feeds are near-empty (OpenAI, DeepMind,
   Google, Google Research, the HF blog) carry the first ~2,500 chars of the
-  post itself, marked `post text` in the brief; those numbers are checkable.
+  post itself, and TechCrunch the first ~1,500, marked `post text` in the
+  brief; those numbers are checkable. Numbers a source spells out ("five
+  turns", "twice as fast", "a dozen") count as their digits; write the
+  figure in digits.
   A figure from a linked article the brief does not quote cannot be
   checked: cite a feed item or paper that states it, or leave it out. Write
   figures as the source states them. If you compute something, put the
@@ -436,11 +439,14 @@ Never edit `index.html` from the daily run. The built-in `Artifact` tool
 has no `get_artifact`, `base_version` or `shared_live`: it tracks the live
 version itself, and it refuses a republish until this session has viewed
 the artifact. Reading `index.json` by path in step 2 does not count, so
-read the artifact by its link (no `paths`) once before publishing. It may
-also refuse a publish that omits the page (it requires the page file). In
-that case read the live `index.html` from the artifact by path, send that
-file unchanged alongside the two JSON files, and confirm afterwards that its
-sha256 is the same as before. Never send the repo's copy or an edited one.
+read the artifact by its link (no `paths`) once before publishing. It also
+requires the page file on every publish, so with that tool this is the
+normal path, not a fallback: read the live `index.html` from the artifact
+by path, send that file unchanged as the page alongside the two JSON
+files, and confirm afterwards that its sha256 is the same as before. Never
+send the repo's copy or an edited one. The live page's sha256 differs from
+the repo's `site/index.html` because the server wraps the page in a base
+style (an extra first line and closing tags); that is expected, not drift.
 On a version conflict, re-read and retry once.
 
 ## 8. Final message

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import datetime as dt
 import email.utils
-import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
@@ -126,12 +125,7 @@ def _fill_from_article(item: FeedItem, max_chars: int) -> None:
 def collect_feed(src: FeedSource, since: dt.datetime) -> list[FeedItem]:
     """Items published after `since`, newest first, capped at src.max_items.
     For thin feeds (src.article_chars > 0) the kept items get their post body."""
-    try:
-        items = parse_feed(fetch_bytes(src.url), src)
-    except ET.ParseError:
-        # Seen on DeepMind: an occasional non-XML response that is fine on refetch.
-        time.sleep(2)
-        items = parse_feed(fetch_bytes(src.url), src)
+    items = parse_feed(fetch_bytes(src.url), src)
     fresh = [i for i in items if dt.datetime.fromisoformat(i.published) > since]
     fresh.sort(key=lambda i: i.published, reverse=True)
     # Some publishers (SF Standard) re-post the same story under a new URL; keep the newest.

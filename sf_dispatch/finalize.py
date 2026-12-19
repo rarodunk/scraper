@@ -105,6 +105,22 @@ def _numbers(text: str) -> set[str]:
     return {_norm_num(n) for n in NUMBER.findall(text or "")}
 
 
+# Sources often spell small numbers out ("roughly five turns", "a dozen labs",
+# "twice as fast"). Words count as their digits on the source side only, so a
+# figure "~5" can cite "five"; a figure must still be written in digits.
+NUMBER_WORDS = {w: str(i) for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+    "sixteen seventeen eighteen nineteen twenty".split())}
+NUMBER_WORDS.update({"thirty": "30", "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70", "eighty": "80",
+                     "ninety": "90", "hundred": "100", "dozen": "12", "twice": "2", "double": "2", "triple": "3",
+                     "half": "0.5", "quarter": "0.25"})
+_WORD = re.compile(r"[a-z]+")
+
+
+def _source_numbers(text: str) -> set[str]:
+    return _numbers(text) | {NUMBER_WORDS[w] for w in _WORD.findall((text or "").lower()) if w in NUMBER_WORDS}
+
+
 def _qty(m: re.Match) -> float:
     return float(m.group(1).replace(",", "")) * SCALE[(m.group(2) or "").lower()]
 
@@ -244,7 +260,7 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         """Every number must trace to the cited sources' text. With `derived`, the
         operands must trace and the arithmetic must produce the value; the page
         prints the arithmetic so the reader can redo it."""
-        src_numbers = set().union(*(_numbers(meta[u]["text"]) for u in ok_srcs)) if ok_srcs else set()
+        src_numbers = set().union(*(_source_numbers(meta[u]["text"]) for u in ok_srcs)) if ok_srcs else set()
         if len(raw_figs) > max_n:
             problems.append(f"{where}: at most {max_n} figures")
         out = []
@@ -562,7 +578,7 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
     # never state. Any checked figure value may be repeated in prose anywhere.
     figure_numbers = {x for row in developments + frontier + use_cases for g in row["figures"] for x in _numbers(g["value"])}
     for where, prose, srcs in prose_checks:
-        allowed = figure_numbers.union(*(_numbers(meta[u]["text"]) for u in srcs))
+        allowed = figure_numbers.union(*(_source_numbers(meta[u]["text"]) for u in srcs))
         loose = sorted({n for n in NUMBER.findall(prose) if _norm_num(n) not in allowed and not _is_free_prose_number(_norm_num(n))})
         if loose:
             warnings.append(f"{where}: prose numbers not in its cited sources: {', '.join(loose)}. "
