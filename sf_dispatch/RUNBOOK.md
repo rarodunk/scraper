@@ -165,7 +165,11 @@ Each entry needs at least one evidence url from today's brief: that is why
 the company is on today's list. The `why` may draw on general industry
 knowledge, stated plainly. Prefer listed companies with tickers; private
 labs and startups are fine with `ticker: null`. Give `what_breaks_it` real
-teeth. No price targets, valuation calls or buy/sell language: these are
+teeth. Trace the money: the evidence should show spend reaching this
+company, not just its category (people running models on used GPUs shows
+local-inference demand, but secondhand cards pay Nvidia nothing; say so if
+the link is indirect). When the evidence comes from the company itself, such
+as a vendor's own threat statistics, say that in `why`. No price targets, valuation calls or buy/sell language: these are
 observations about who the news favours, not recommendations. On a day with
 nothing real, leave the list empty rather than stretch.
 
