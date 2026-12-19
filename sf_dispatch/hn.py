@@ -27,6 +27,7 @@ from .sources import (
     HN_SEARCH_URL,
     HN_THREADS_WITH_COMMENTS,
     HN_TOP_N,
+    HN_STORY_TEXT_MAX_CHARS,
 )
 
 HN_ITEM_PAGE = "https://news.ycombinator.com/item?id={id}"
@@ -57,6 +58,9 @@ def fetch_window_stories(since: dt.datetime) -> list[dict]:
                 "author": h.get("author") or "",
                 "created_at": h.get("created_at"),
                 "ai_buckets": classify(title, h.get("url")),
+                # Self-post body (Show/Ask HN). Kept so the brief can show the author's own
+                # technical description and finalize can check figures against it.
+                "text": clip(strip_html(h.get("story_text")), HN_STORY_TEXT_MAX_CHARS) if h.get("story_text") else "",
             }
         )
     stories.sort(key=lambda s: (s["points"], s["num_comments"]), reverse=True)

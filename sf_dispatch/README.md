@@ -1,9 +1,12 @@
 # SF Dispatch
 
-A daily morning briefing on AI acceleration from San Francisco: the day's
-business results, technology developments, customer outcomes and moat shifts,
+A daily morning briefing on AI acceleration from San Francisco: technical
+deep dives on the frontier, the day's business results, technology
+developments, customer outcomes and moat shifts, a dated vision of where it leads,
 with sources and figures checked against the collected data. Built from lab
-and chip-maker announcements, reported news (Techmeme, The Information,
+and chip-maker announcements, research and engineering blogs (Google
+Research, Microsoft Research, BAIR, Ahead of AI, IEEE Spectrum, The Robot
+Report), reported news (Techmeme, The Information,
 TechCrunch AI), Bay Area AI analysts, Hugging Face papers, Hacker
 News and SF local news, and published as a private claude.ai page with an archive.
 
@@ -31,20 +34,25 @@ selected `issues/<date>.json`; the daily run never touches it.
   `classify.py`; it is precision-biased and covers three buckets (ai,
   compute, autonomy).
 - Consensus: for a thread Claude proposes, it labels every sampled comment
-  (the 10 most-replied top-level comments on each of the 6 biggest AI
+  (the 15 most-replied top-level comments on each of the 5 biggest AI
   threads) agree, disagree or aside; finalize counts and publishes the item
-  only if at least 5 are substantive and at least 75% of those agree.
+  only if at least 7 are substantive and at least 75% of those agree.
 - Temperature: Claude's 0-100 judgment on the rubric in RUNBOOK.md, driven by
   the day's developments. It is the one soft number; its rationale is
   printed next to it.
 
 ## Sections
 
+- Frontier, explained: 1-3 technical deep dives (what happened, how it works,
+  what's new against the prior state of the art, limits, what it unlocks),
+  with figures and sources.
 - Developments: 3-12 ranked items, each typed business, tech, customer or
   moat (moats carry a widening/narrowing direction), with up to three figures
   and the sources they came from. HN comments are never evidence.
-- The future, from here: a 1-3 year scenario for life in SF, built from the
-  day's signals, with its assumptions, linked signals, and what would break it.
+- The future, from here: a 1-3 year scenario for life in SF (scene,
+  technology, economics), built from the day's signals, with its assumptions,
+  linked signals, what would break it, a 3-5 step timeline with confidence
+  levels, and 2-4 indicators to watch with thresholds.
 - Who benefits disproportionately: 3-5 companies (ticker, or null if private),
   each with a mechanism (scarce input, toll road, distribution, operating
   leverage, second-order demand, regulatory moat), evidence links from the
@@ -58,7 +66,8 @@ selected `issues/<date>.json`; the daily run never touches it.
 Every link must appear in `collected.json`, and HN comment links are
 rejected everywhere except inside a consensus item. Every number in a
 development's figures must appear in the text held for its cited sources,
-or be shown as arithmetic (`derived`) on numbers that do. Consensus counts
+or be shown as arithmetic (`derived`) on numbers that do; finalize
+evaluates that arithmetic and rejects a value it does not produce. Consensus counts
 are computed from per-comment labels, never asserted. Every quote must be a
 contiguous verbatim excerpt of the cited comment; every paragraph of the
 read cites 1-5 sources and every beneficiary 1-3 evidence links; titles,

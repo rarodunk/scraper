@@ -8,7 +8,8 @@ Writes:
                         the finished issue must trace back to this file)
     out/metrics.json    hard numbers + deltas vs prior issues + source health
     out/brief.md        compact reading packet for the synthesizer (~20-30k tokens), ordered
-                        labs -> river -> writers -> papers -> HN stories -> HN comments -> city
+                        labs -> frontier -> river -> writers -> papers -> HN stories ->
+                        HN post text -> HN comments -> city
 
 `--index` is the archive index from the live artifact. It supplies the previous
 run time (so feeds are read from where the last issue stopped, with no gaps or
@@ -65,6 +66,11 @@ def history_deltas(index: dict, today: str, hn_metrics: dict) -> dict:
     """Day-over-day and trailing-7-issue comparisons of AI attention share."""
     prior = [i for i in index.get("issues") or [] if i.get("date", "") < today]
     out: dict = {"prior_issues": len(prior)}
+    # A same-day rerun replaces today's row; surface it so the writer knows the
+    # temperature it is revising (the 15-point rule applies to it too).
+    same_day = next((i for i in index.get("issues") or [] if i.get("date") == today), None)
+    if same_day:
+        out["replacing_temperature"] = same_day.get("temperature")
     cur = hn_metrics["ai_share_points"]
     if prior:
         prev = prior[0]
@@ -179,8 +185,10 @@ def render_brief(c: dict, m: dict) -> str:
         w(f"- vs previous issue ({d['prev_date']}): {d['ai_share_points_change_pp']:+.1f}pp points share; previous temperature {d.get('prev_temperature')}")
     if "ai_share_points_7issue_avg" in d:
         w(f"- trailing 7-issue avg points share {_pct(d['ai_share_points_7issue_avg'])}; today {d['ai_share_points_vs_7issue_avg_pp']:+.1f}pp vs avg")
+    if d.get("replacing_temperature") is not None:
+        w(f"- This run replaces today's earlier issue (temperature {d['replacing_temperature']}).")
     if not d.get("prior_issues"):
-        w("- No prior issues: this is the first dispatch, so there are no deltas.")
+        w("- No issues from earlier days yet, so there are no day-over-day deltas.")
     w(f"- Feed posts in window: {m['feeds']['items']} ({m['feeds'].get('labs_posts', 0)} from labs, "
       f"{m['feeds']['writers_posts']} from writers, {m['feeds']['ai_items']} AI-tagged)")
     w("")
@@ -199,10 +207,11 @@ def render_brief(c: dict, m: dict) -> str:
             w("")
 
     feed_group("labs", "Labs and chip makers (primary announcements)")
+    feed_group("frontier", "Frontier research and engineering (how it works, what is newly possible)")
     feed_group("river", "The river (reported news: business results, deals, launches)")
     feed_group("writers", "Writers and analysts (Bay Area / AI frontier)")
 
-    w(f"## Research: Hugging Face daily papers (top {len(c['papers'])} by upvotes)")
+    w(f"## Research: Hugging Face daily papers (top {len(c['papers'])} by upvotes; abstracts clipped)")
     for p in c["papers"]:
         org = f", {p['organization']}" if p.get("organization") else ""
         w(f"- [{p['upvotes']} upvotes{org}] {p['title']}: {p['url']}")
@@ -217,6 +226,14 @@ def render_brief(c: dict, m: dict) -> str:
         tag = ",".join(s["ai_buckets"]) or "-"
         w(f"| {s['rank']} | {s['points']} | {s['num_comments']} | {tag} | {s['title'].replace('|', '/')} | {s['domain']} | {s['id']} |")
     w("")
+    # Show/Ask HN bodies on AI stories: the builder's own account of how the thing works.
+    posts = [s for s in hn["stories"] if s["ai_buckets"] and s.get("text") and s["points"] >= 20][:12]
+    if posts:
+        w("## HN: what the builders wrote (Show/Ask HN post text on AI stories)")
+        for s in posts:
+            w(f"### {s['title']}  ({s['points']} pts) id={s['id']} url={s['url']}")
+            w(s["text"])
+            w("")
     longtail = [s for s in hn["stories"][HN_TOP_N:] if s["ai_buckets"] and s["points"] >= 20]
     if longtail:
         w(f"## HN: other AI stories in the window (rank > {HN_TOP_N}, >= 20 pts)")

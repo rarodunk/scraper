@@ -10,8 +10,9 @@ Writes out/publish/index.json and out/publish/issues/<date>.json
 The point of this step is auditability: the synthesizer writes prose, but
 every factual handle in the issue is checked or overwritten from source data.
   - every link must be a URL that appears in collected.json
-  - every number in a development's figures must appear in the text of the
-    sources it cites (or be shown as arithmetic on numbers that do)
+  - every number in a figure must appear in the text of the sources it cites,
+    or be shown as `derived` arithmetic on numbers that do, and that
+    arithmetic must actually produce the stated value
   - HN comments are never evidence: they may be cited only inside a consensus
     item, and a consensus item must clear a supermajority bar that this file
     computes from per-comment labels, not one the draft asserts
@@ -24,6 +25,7 @@ Any violation is a hard error (exit 1) with a list of what to fix.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import pathlib
 import re
@@ -32,12 +34,16 @@ import sys
 from .net import normalize_ws
 from .sources import FEEDS, HF_DAILY_PAPERS_URL
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 INDEX_KEEP = 730  # two years of compact index rows (~300 bytes each)
 
 # What counts as a development. Order is the page's section order.
 KINDS = ("business", "tech", "customer", "moat")
 MOAT_DIRECTIONS = ("widening", "narrowing")
+# Frontier deep-dives: where on the frontier the development sits.
+AREAS = ("models", "research", "chips", "robotics", "agents", "science", "infrastructure")
+# Vision timeline: calibrated words, so a reader can tell a forecast from a dare.
+CONFIDENCE = ("likely", "plausible", "speculative")
 # Why a company captures more than its share of the value AI creates.
 MECHANISMS = ("scarce input", "toll road", "distribution", "operating leverage", "second-order demand", "regulatory moat")
 TICKER = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")  # MU, BRK.B, 2330.TW
@@ -45,11 +51,16 @@ TICKER = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")  # MU, BRK.B, 2330.TW
 # Consensus bar. The comment sample is the most-replied top-level comments,
 # which over-represents disagreement, so clearing this bar is conservative.
 VOTES = ("agree", "disagree", "aside")  # aside = jokes, tangents, questions: not counted
-CONSENSUS_MIN_SUBSTANTIVE = 5
+CONSENSUS_MIN_SUBSTANTIVE = 7  # of HN_COMMENTS_PER_THREAD (15) sampled
 CONSENSUS_MIN_SHARE = 0.75
 
 # A number as written in prose: 4.47, 1,200, 91. Units and signs are ignored.
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+# A quantity with an optional magnitude suffix: 4.47B, 850M, 1,200, 12k, 3bn.
+# The suffix only counts when no letter follows it, so "4 Mistral" is 4, not 4 million.
+QTY = re.compile(r"(\d+(?:[.,]\d+)*)(?:\s*(bn|[kKmMbBtT])(?![A-Za-z]))?")
+SCALE = {"": 1.0, "k": 1e3, "m": 1e6, "b": 1e9, "bn": 1e9, "t": 1e12}
+DERIVED_TOLERANCE = 0.025  # relative; covers rounding a result to 2-3 significant figures
 
 
 class DraftError(Exception):
@@ -70,6 +81,43 @@ def _numbers(text: str) -> set[str]:
     return {_norm_num(n) for n in NUMBER.findall(text or "")}
 
 
+def _qty(m: re.Match) -> float:
+    return float(m.group(1).replace(",", "")) * SCALE[(m.group(2) or "").lower()]
+
+
+def _eval_arith(node: ast.AST) -> float:
+    """Evaluate + - * / and parentheses over numbers, nothing else (no names, no calls)."""
+    if isinstance(node, ast.Expression):
+        return _eval_arith(node.body)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return float(node.value)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        return -_eval_arith(node.operand)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+        a, b = _eval_arith(node.left), _eval_arith(node.right)
+        return {ast.Add: a + b, ast.Sub: a - b, ast.Mult: a * b}.get(type(node.op)) if not isinstance(node.op, ast.Div) else a / b
+    raise ValueError("only numbers and + - * / ( ) are allowed")
+
+
+def check_derived(value: str, derived: str) -> str | None:
+    """Return None if `derived` (e.g. '4.47B / 1,200') evaluates to the number in
+    `value` (e.g. '~$3.7M') within rounding tolerance, else a reason. A '%' value
+    also matches a fractional result (0.7 -> 70%)."""
+    expr = QTY.sub(lambda m: repr(_qty(m)), derived.replace("$", "").replace("~", "").replace("×", "*"))
+    try:
+        result = _eval_arith(ast.parse(expr, mode="eval"))
+    except (SyntaxError, ValueError, ZeroDivisionError) as e:
+        return f"derived must be arithmetic on sourced numbers like '141 / 13' ({e.__class__.__name__})"
+    m = QTY.search(value)
+    if not m:
+        return "value needs a number when derived is given"
+    target = _qty(m)
+    candidates = [result, result * 100] if "%" in value else [result]
+    if any(abs(c - target) <= DERIVED_TOLERANCE * abs(target) for c in candidates):
+        return None
+    return f"derived evaluates to {result:.4g}, but value says {value!r}; fix the arithmetic or the units (K/M/B/T on both)"
+
+
 def _lookups(collected: dict) -> tuple[dict, dict, dict, dict[str, dict]]:
     """Index the collected data. `meta` maps every citable URL to a title,
     source name, kind and the text we hold for it (used to check figures).
@@ -79,9 +127,11 @@ def _lookups(collected: dict) -> tuple[dict, dict, dict, dict[str, dict]]:
     feed_by_url = {i["url"]: i for i in collected["feeds"]}
     meta: dict[str, dict] = {}
     for s in stories.values():
-        meta.setdefault(s["url"], {"title": s["title"], "source": s["domain"], "kind": "story", "text": s["title"]})
+        # The brief holds only the title for linked articles, plus the post body for Show/Ask HN.
+        body = f"{s['title']}\n{s.get('text', '')}"
+        meta.setdefault(s["url"], {"title": s["title"], "source": s["domain"], "kind": "story", "text": body})
         # Self posts (Ask HN) have url == hn_url, so they end up as kind "hn".
-        meta[s["hn_url"]] = {"title": s["title"], "source": "Hacker News", "kind": "hn", "text": s["title"]}
+        meta[s["hn_url"]] = {"title": s["title"], "source": "Hacker News", "kind": "hn", "text": body}
     for cm in comments.values():
         story = stories.get(cm["story_id"], {})
         meta[cm["url"]] = {"title": f"{cm['author']} on “{story.get('title', '')}”", "source": "Hacker News comment",
@@ -151,6 +201,37 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
             return False
         return True
 
+    def sources_for(srcs, where: str, lo: int = 1, hi: int = 3) -> list[str]:
+        """Allow-listed evidence urls; an HN discussion page alone is chatter, not evidence."""
+        if not lo <= len(srcs) <= hi:
+            problems.append(f"{where}: cite {lo}-{hi} sources (has {len(srcs)})")
+        ok = [u for k, u in enumerate(srcs) if check_url(u, f"{where}.sources[{k}]")]
+        if ok and all(meta[u]["kind"] == "hn" for u in ok):
+            problems.append(f"{where}: needs a primary or reported source, not only an HN discussion page")
+        return ok
+
+    def figures_for(raw_figs, ok_srcs: list[str], where: str, max_n: int) -> list[dict]:
+        """Every number must trace to the cited sources' text. With `derived`, the
+        operands must trace and the arithmetic must produce the value; the page
+        prints the arithmetic so the reader can redo it."""
+        src_numbers = set().union(*(_numbers(meta[u]["text"]) for u in ok_srcs)) if ok_srcs else set()
+        if len(raw_figs) > max_n:
+            problems.append(f"{where}: at most {max_n} figures")
+        out = []
+        for k, fg in enumerate(raw_figs):
+            label = text(fg.get("label"), 1, 40, f"{where}.figures[{k}].label")
+            value = text(fg.get("value"), 1, 24, f"{where}.figures[{k}].value")
+            derived = str(fg.get("derived") or "").strip()
+            missing = sorted(_numbers(derived or value) - src_numbers)
+            if missing and ok_srcs:
+                problems.append(
+                    f"{where}.figures[{k}]: {missing} not found in the cited sources' text; state figures as the "
+                    "source does, or put the arithmetic on sourced numbers in 'derived'")
+            if derived and (why := check_derived(value, derived)):
+                problems.append(f"{where}.figures[{k}]: {why}")
+            out.append({"label": label, "value": value, **({"derived": derived} if derived else {})})
+        return out
+
     def text(val, lo: int, hi: int, where: str) -> str:
         v = str(val or "").strip()
         if not lo <= len(v) <= hi:
@@ -203,32 +284,8 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         direction = dv.get("direction")
         if kind == "moat" and direction not in MOAT_DIRECTIONS:
             problems.append(f"{where}: a moat development needs direction in {MOAT_DIRECTIONS}")
-        srcs = dv.get("sources") or []
-        if not 1 <= len(srcs) <= 3:
-            problems.append(f"{where}: cite 1-3 sources (has {len(srcs)})")
-        ok_srcs = [u for k, u in enumerate(srcs) if check_url(u, f"{where}.sources[{k}]")]
-        # An HN discussion page alone is chatter about a thing, not the thing.
-        if ok_srcs and all(meta[u]["kind"] == "hn" for u in ok_srcs):
-            problems.append(f"{where}: needs a primary or reported source, not only an HN discussion page")
-        # Figures: every number must be traceable to the cited sources' text.
-        src_numbers = set().union(*(_numbers(meta[u]["text"]) for u in ok_srcs)) if ok_srcs else set()
-        figures = []
-        raw_figs = dv.get("figures") or []
-        if len(raw_figs) > 3:
-            problems.append(f"{where}: at most 3 figures")
-        for k, fg in enumerate(raw_figs):
-            label = text(fg.get("label"), 1, 40, f"{where}.figures[{k}].label")
-            value = text(fg.get("value"), 1, 24, f"{where}.figures[{k}].value")
-            derived = str(fg.get("derived") or "").strip()
-            # With `derived`, the operands are what must trace to the sources; the
-            # page shows the arithmetic so the reader can check it.
-            claimed = _numbers(derived or value)
-            missing = sorted(claimed - src_numbers)
-            if missing and ok_srcs:
-                problems.append(
-                    f"{where}.figures[{k}]: {missing} not found in the cited sources' text; state figures as the "
-                    "source does, or put the arithmetic on sourced numbers in 'derived'")
-            figures.append({"label": label, "value": value, **({"derived": derived} if derived else {})})
+        ok_srcs = sources_for(dv.get("sources") or [], where)
+        figures = figures_for(dv.get("figures") or [], ok_srcs, where, 3)
         developments.append({
             "rank": n + 1, "kind": kind, "company": str(dv.get("company") or "").strip(), "ticker": ticker,
             "headline": dev_headline, "figures": figures, "so_what": so_what,
@@ -236,6 +293,35 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
             "sources": [{"url": u, "title": meta[u]["title"], "source": meta[u]["source"]} for u in ok_srcs],
             "refs": [cite(u) for u in ok_srcs],
         })
+
+    # Frontier, explained: 1-3 deep dives with the technical mechanism, the delta vs
+    # the prior state of the art, the limits, and what it unlocks next.
+    frontier = []
+    raw_fr = need("frontier", list)
+    if not 1 <= len(raw_fr) <= 3:
+        problems.append(f"frontier must have 1-3 entries (has {len(raw_fr)})")
+    for n, fr in enumerate(raw_fr):
+        where = f"frontier[{n}]"
+        if fr.get("area") not in AREAS:
+            problems.append(f"{where}: area {fr.get('area')!r} not in {AREAS}")
+        ticker = fr.get("ticker")
+        if ticker is not None and not (isinstance(ticker, str) and TICKER.match(ticker)):
+            problems.append(f"{where}: ticker must be an uppercase symbol or null")
+        row = {
+            "title": text(fr.get("title"), 10, 110, f"{where}.title"),
+            "area": fr.get("area"), "org": str(fr.get("org") or "").strip(), "ticker": ticker,
+            "what_happened": text(fr.get("what_happened"), 20, 400, f"{where}.what_happened"),
+            # The floor forces real mechanism (architecture, training, data, hardware), not a restated headline.
+            "how_it_works": text(fr.get("how_it_works"), 160, 1000, f"{where}.how_it_works"),
+            "whats_new": text(fr.get("whats_new"), 20, 400, f"{where}.whats_new"),
+            "limits": text(fr.get("limits"), 20, 400, f"{where}.limits"),
+            "unlocks": text(fr.get("unlocks"), 20, 400, f"{where}.unlocks"),
+        }
+        ok_srcs = sources_for(fr.get("sources") or [], where)
+        row["figures"] = figures_for(fr.get("figures") or [], ok_srcs, where, 4)
+        row["sources"] = [{"url": u, "title": meta[u]["title"], "source": meta[u]["source"]} for u in ok_srcs]
+        row["refs"] = [cite(u) for u in ok_srcs]
+        frontier.append(row)
 
     # Consensus: optional, and only when the room overwhelmingly agrees for stated
     # reasons. The draft labels every sampled comment; this code does the counting.
@@ -309,7 +395,7 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         return out
 
     essays = linked_list("essays", ("title", "gist"), 0, 6)
-    research = linked_list("research", ("title", "gist"), 0, 4)
+    research = linked_list("research", ("title", "gist"), 0, 6)
     city = linked_list("city", ("title", "gist"), 0, 4)
 
     # Who benefits disproportionately: the equity read-through. Each company needs a
@@ -348,8 +434,8 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         signals = fut.get("signals") or []
         if not str(fut.get("horizon") or "").strip() or len(str(fut.get("horizon"))) > 40:
             problems.append("future.horizon: 1-40 chars, e.g. 'Late 2028'")
-        if not 2 <= len(vision) <= 3 or not all(isinstance(v, str) and v.strip() for v in vision):
-            problems.append("future.vision must be 2-3 paragraphs")
+        if not 2 <= len(vision) <= 4 or not all(isinstance(v, str) and v.strip() for v in vision):
+            problems.append("future.vision must be 2-4 paragraphs")
         if not 3 <= len(assumptions) <= 5 or not all(isinstance(a, str) and a.strip() for a in assumptions):
             problems.append("future.assumptions must be 3-5 strings")
         if not 2 <= len(signals) <= 5:
@@ -362,10 +448,31 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
                 sig_out.append({"signal": sg["signal"].strip(), "url": sg["url"], "ref": cite(sg["url"])})
         if not str(fut.get("would_break_it") or "").strip():
             problems.append("future.would_break_it is required")
+        # Timeline: dated milestones from here to the horizon and past it, each with a confidence word.
+        timeline = []
+        raw_tl = fut.get("timeline") or []
+        if not 3 <= len(raw_tl) <= 5:
+            problems.append(f"future.timeline must have 3-5 milestones (has {len(raw_tl)})")
+        for k, t in enumerate(raw_tl):
+            if t.get("confidence") not in CONFIDENCE:
+                problems.append(f"future.timeline[{k}]: confidence {t.get('confidence')!r} not in {CONFIDENCE}")
+            timeline.append({"when": text(t.get("when"), 1, 20, f"future.timeline[{k}].when"),
+                             "milestone": text(t.get("milestone"), 10, 220, f"future.timeline[{k}].milestone"),
+                             "confidence": t.get("confidence")})
+        # Watch list: observable indicators with thresholds that would confirm or kill the vision.
+        watch = []
+        raw_w = fut.get("watch") or []
+        if not 2 <= len(raw_w) <= 4:
+            problems.append(f"future.watch must have 2-4 indicators (has {len(raw_w)})")
+        for k, w in enumerate(raw_w):
+            watch.append({"indicator": text(w.get("indicator"), 5, 120, f"future.watch[{k}].indicator"),
+                          "threshold": text(w.get("threshold"), 3, 120, f"future.watch[{k}].threshold"),
+                          "why": text(w.get("why"), 10, 240, f"future.watch[{k}].why")})
         future = {
             "horizon": str(fut.get("horizon", "")).strip(), "vision": [v.strip() for v in vision if isinstance(v, str)],
             "assumptions": [a.strip() for a in assumptions if isinstance(a, str)], "signals": sig_out,
             "would_break_it": str(fut.get("would_break_it", "")).strip(),
+            "timeline": timeline, "watch": watch,
         }
 
     if problems:
@@ -395,6 +502,7 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         "mood": mood,
         "temperature_rationale": rationale,
         "the_read": the_read,
+        "frontier": frontier,
         "developments": developments,
         "consensus": consensus,
         "essays": essays,
@@ -424,6 +532,17 @@ def to_markdown(issue: dict, artifact_url: str = "") -> str:
     L = [f"# {issue['headline']}", "", f"*{issue['date']} · temperature {issue['temperature']}/100 · {issue['mood']}*", "",
          issue["dek"], "", f"_{issue['temperature_rationale']}_", ""]
     L += ["## The read", ""] + [p["text"] + " " + refs(p["refs"]) + "\n" for p in issue["the_read"]]
+    if issue.get("frontier"):
+        L += ["## Frontier, explained", ""]
+        for fr in issue["frontier"]:
+            who = f" ({fr['org']}{', ' + fr['ticker'] if fr['ticker'] else ''})" if fr["org"] else ""
+            L += [f"### {fr['title']}{who} [{fr['area']}]", ""]
+            if fr["figures"]:
+                L += ["; ".join(f"{g['label']}: {g['value']}" + (f" (= {g['derived']})" if g.get("derived") else "") for g in fr["figures"]), ""]
+            for key, label in (("what_happened", "What happened"), ("how_it_works", "How it works"), ("whats_new", "What's new"),
+                               ("limits", "Limits"), ("unlocks", "What it unlocks")):
+                L += [f"{label}: {fr[key]}", ""]
+            L += ["Sources: " + ", ".join(f"[{x['source']}]({x['url']})" for x in fr["sources"]), ""]
     for kind in KINDS:
         rows = [d for d in issue["developments"] if d["kind"] == kind]
         if not rows:
@@ -449,6 +568,8 @@ def to_markdown(issue: dict, artifact_url: str = "") -> str:
         L += ["Assumptions:", ""] + [f"- {a}" for a in f["assumptions"]] + [""]
         L += ["Signals from today:", ""] + [f"- [{s['signal']}]({s['url']})" for s in f["signals"]] + [""]
         L += [f"What would break it: {f['would_break_it']}", ""]
+        L += ["Timeline:", ""] + [f"- {t['when']}: {t['milestone']} ({t['confidence']})" for t in f.get("timeline", [])] + [""]
+        L += ["What to watch:", ""] + [f"- {w['indicator']}: {w['threshold']}. {w['why']}" for w in f.get("watch", [])] + [""]
     if issue.get("beneficiaries"):
         L += ["## Who benefits disproportionately", ""]
         for b in issue["beneficiaries"]:
@@ -478,6 +599,7 @@ def index_entry(issue: dict) -> dict:
         "ai_share_points": m["hn"]["ai_share_points"],
         "ai_share_count": m["hn"]["ai_share_count"],
         "ai_share_comments": m["hn"]["ai_share_comments"],
+        "frontier": [fr["title"] for fr in issue.get("frontier") or []],
         # Developments per kind: what kind of day it was, for the archive.
         "developments": {k: sum(1 for d in issue.get("developments") or [] if d["kind"] == k) for k in KINDS},
         # Ticker, or company name for private ones: feeds the "most-named" tally on the page.
@@ -525,7 +647,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"warning: {w}")
     counts = ", ".join(f"{k} {v}" for k, v in index_entry(issue)["developments"].items())
     print(f"ok: {issue_path} ({issue_path.stat().st_size // 1024} KB), index rows {len(new_index['issues'])}")
-    print(f"headline: {issue['headline']} | temp {issue['temperature']} | developments: {counts} | consensus {len(issue['consensus'])}")
+    print(f"headline: {issue['headline']} | temp {issue['temperature']} | frontier {len(issue['frontier'])} | "
+          f"developments: {counts} | consensus {len(issue['consensus'])}")
     return 0
 
 

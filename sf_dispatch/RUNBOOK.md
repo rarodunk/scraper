@@ -55,10 +55,14 @@ with a short message saying so. Never write an issue from memory.
 ## 4. Read `out/brief.md` in full
 
 The brief is ordered by priority: hard metrics, then primary announcements
-from the labs and chip makers, the reported-news river (Techmeme, The
-Information, TechCrunch AI), the writers and analysts, Hugging
-Face's top papers, HN's top 30 stories (a discovery list), HN comment samples
-(for consensus detection only), SF local news, and source health. Only
+from the labs and chip makers, frontier research and engineering posts
+(Google Research, Microsoft Research, BAIR, Ahead of AI, IEEE Spectrum, The
+Robot Report), the reported-news river (Techmeme, The Information,
+TechCrunch AI), the writers and analysts, Hugging Face's top 12 papers with
+their abstracts, HN's top 30 stories (a discovery list), the text of
+Show/Ask HN posts on AI stories (the builder's own technical account), HN
+comment samples (for consensus detection only), SF local news, and source
+health. Only
 allowed hosts are reachable, so do not try to open the linked articles. Work
 from the brief.
 
@@ -73,14 +77,21 @@ about, in order:
 1. Business results: revenue, ARR, growth rates, margins, customer counts,
    usage, capex, pricing, big contracts. Numbers a company reported or a
    credible outlet reported about it.
-2. Technology developments: model and chip releases, benchmark jumps, cost
-   per token, capability firsts, papers that change what is possible.
+2. The frontier, in technical detail: model and chip releases, benchmark
+   jumps, cost per token, capability firsts, robotics and science results,
+   papers that change what is possible. They want to understand how it
+   works (architecture, training recipe, data, hardware, inference trick),
+   not just that it shipped.
 3. Customer outcomes strong enough to make you sit up: retention, expansion,
    measured productivity, adoption curves, a named customer doing something
    remarkable with the product. Vendor marketing without a number does not count.
 4. Moats: evidence that a company's advantage is widening or narrowing
    (switching costs, data or distribution advantages, scale economics,
    regulation, an open-weights release that erodes a closed lead).
+
+5. Vision: where this goes. A concrete picture of the next few years, the
+   milestones on the way with honest confidence, and the indicators that
+   would confirm or kill it.
 
 What they do not want is commentary about commentary. HN arguments,
 outrage cycles and comment counts are not developments. HN opinion earns a
@@ -108,6 +119,18 @@ for effect. Natural cadence, present tense, one point per paragraph.
   "the_read": [                         // 2-4 paragraphs: what today's developments add up to
     {"text": "one paragraph", "sources": ["url", "url"]}   // 1-5 urls backing THIS paragraph; no HN comments
   ],
+  "frontier": [                         // 1-3 technical deep dives; see "Frontier, explained"
+    {"title": "10-110 chars",
+     "area": "models",                  // models | research | chips | robotics | agents | science | infrastructure
+     "org": "Mistral", "ticker": null,  // both optional
+     "what_happened": "1-2 sentences",
+     "how_it_works": "160-1000 chars: the mechanism (architecture, training, data, hardware, inference)",
+     "whats_new": "the delta vs the prior state of the art, with a number when the sources give one",
+     "limits": "what is unproven, narrow, expensive or benchmark-specific",
+     "unlocks": "what becomes possible next if it holds",
+     "figures": [{"label": "Decode speed", "value": "107.9 tok/s"}],   // 0-4, same rules as developments
+     "sources": ["url"]}                // 1-3; at least one primary or reported source
+  ],
   "developments": [                     // 3-12, ranked most important first; see "Developments"
     {"kind": "business",                // business | tech | customer | moat
      "company": "Alibaba", "ticker": "BABA",    // both optional; ticker null if private or not applicable
@@ -128,14 +151,20 @@ for effect. Natural cadence, present tense, one point per paragraph.
      "quote": {"comment_id": "c50961543", "text": "verbatim excerpt, <= 320 chars, from an agree comment"}}
   ],
   "essays":  [{"title": "...", "gist": "1-2 sentences", "url": "..."}],   // 0-6 analyst/writer posts worth reading
-  "research":[{"title": "...", "gist": "one line", "url": "..."}],        // 0-4 HF papers
+  "research":[{"title": "...", "gist": "2-3 sentences: what they did, the result, why it matters", "url": "..."}],   // 0-6 HF papers
   "city":    [{"title": "...", "gist": "one line", "url": "..."}],        // 0-4 SF Standard items
   "future": {                           // see "The future, from here"
     "horizon": "Late 2028",
-    "vision": ["scene paragraph", "economics paragraph"],      // 2-3 paragraphs
+    "vision": ["scene", "technology", "economics"],            // 2-4 paragraphs
     "assumptions": ["...", "...", "..."],                      // 3-5
     "signals": [{"signal": "short label", "url": "..."}],      // 2-5 items from today
-    "would_break_it": "1-2 sentences: what would make this wrong"
+    "would_break_it": "1-2 sentences: what would make this wrong",
+    "timeline": [                                              // 3-5 milestones, in time order
+      {"when": "H2 2027", "milestone": "10-220 chars, concrete and checkable", "confidence": "likely"}   // likely | plausible | speculative
+    ],
+    "watch": [                                                 // 2-4 leading indicators
+      {"indicator": "Open-weight lag to the frontier on SWE-bench", "threshold": "under 3 months", "why": "what crossing it would mean"}
+    ]
   },
   "beneficiaries": [                    // 0-6, usually 3-5; see "Who benefits disproportionately"
     {"company": "Micron", "ticker": "MU",
@@ -154,11 +183,17 @@ Rules that finalize enforces:
   consensus item. A development whose only source is an HN discussion page
   is rejected: cite the story's own url or a feed item.
 - Every number in a figure's `value` must appear in the text the brief holds
-  for the cited sources (title plus excerpt). Write figures as the source
-  states them. If you compute something, put the arithmetic in `derived`
-  using sourced numbers; the page shows it.
-- A consensus item needs every sampled comment of its thread labelled, at
-  least 5 substantive (agree or disagree) labels, and at least 75% agree.
+  for the cited sources: title plus excerpt for feed items, abstract for
+  papers, and for HN stories only the title plus any Show/Ask HN post text.
+  A figure from a linked article the brief does not quote cannot be
+  checked: cite a feed item or paper that states it, or leave it out. Write
+  figures as the source states them. If you compute something, put the
+  arithmetic in `derived` (e.g. "141 / 13", "4.47B / 1,200"); finalize
+  evaluates it and rejects a `value` it does not match within rounding, so
+  carry units (K, M, B, T) on both sides.
+- A consensus item needs every sampled comment of its thread labelled
+  (15 are sampled), at least 7 substantive (agree or disagree), and at least
+  75% agree.
   Finalize counts; if the bar is missed, drop the item rather than relabel.
 - Quote `text` must be a contiguous verbatim excerpt. You may cut the start
   or end, never the middle.
@@ -181,7 +216,8 @@ clears the bar, leave it empty; the page says so.
   number is reported, guided, or leaked.
 - `tech`: what is newly possible or newly cheap, with the delta (tokens per
   second, cost per token, benchmark score, context length, parameter count
-  on given hardware).
+  on given hardware). Put the technical specifics in the headline and
+  figures; the most important tech items also get a deep dive in `frontier`.
 - `customer`: outcomes at customers, with numbers. Jaw-dropping means a
   result that would change a buyer's budget: an order-of-magnitude
   productivity gain, retention or expansion rates far above software norms,
@@ -194,6 +230,31 @@ clears the bar, leave it empty; the page says so.
 `so_what` is the analyst's sentence: why this moves value, for whom, and
 how durable it is. Be explicit when evidence comes from an interested party
 (a vendor's own threat statistics, a company's self-reported metric).
+
+### Frontier, explained
+
+One to three deep dives on the day's most important frontier developments,
+written for a reader who wants to understand the machine, not just the
+headline. Choose by significance to the frontier (a capability first, a step
+change in cost or speed, a new training or inference method, a robotics or
+science result), not by attention. A deep dive may expand a `tech`
+development; that overlap is expected.
+
+- `how_it_works` is the heart: the mechanism in concrete terms. Name the
+  architecture (dense, mixture-of-experts, active vs total parameters), the
+  training recipe (data, RL, distillation, synthetic data), the hardware and
+  the inference trick, as far as the sources say. Explain one level deeper
+  than the headline and define nothing the reader would know. Do not invent
+  details the brief does not support; say what is undisclosed.
+- `whats_new` is the delta against the previous state of the art, with the
+  comparison point named.
+- `limits` is the skeptic's paragraph: benchmark-specific, cherry-picked,
+  expensive, unreplicated, closed, or untested outside the lab.
+- `unlocks` connects to the vision: what product, cost curve or research
+  direction this opens if it holds.
+
+Papers in the brief come with abstracts; use them for mechanism. Show HN
+post text is often the most detailed technical source of the day.
 
 ### Consensus
 
@@ -211,11 +272,22 @@ quote the comment that carries the best argument.
 A postcard from 1-3 years out: what living and working in San Francisco
 looks like if today's signals compound. The reader wants to feel the future,
 so the first paragraph is a concrete scene in present tense (a morning in
-SoMa, a startup's standup, a commute, a hospital, a classroom), specific
-enough to picture, with the technology in the background the way phones are
-now. The second paragraph is the economics: what got cheap, what got scarce,
-who captures the value and who doesn't, which ties to the beneficiaries. A
-third paragraph is optional. Extrapolate from today's developments, not from
+SoMa, a startup's standup, a commute, a hospital, a lab, a factory floor),
+specific enough to picture, with the technology in the background the way
+phones are now. The second paragraph is the technology: what the systems in
+that scene can do and roughly how (model scale, autonomy, cost, hardware),
+extrapolated from today's frontier items. The third is the economics: what
+got cheap, what got scarce, who captures the value and who doesn't, which
+ties to the beneficiaries. A fourth is optional.
+
+The `timeline` runs from the next year to past the horizon: 3-5 milestones,
+each concrete enough that someone could check it on the date (a capability,
+a price, a deployment count, a market structure), with a confidence word
+used honestly: `likely` (you would bet on it), `plausible` (a real chance),
+`speculative` (the bold end of the range). At least one milestone should be
+`speculative`; that is where the vision lives. The `watch` list names 2-4
+indicators the reader can track, each with a threshold that would confirm
+or break the vision and why it matters. Extrapolate from today's developments, not from
 generic futurism: each signal must be a url from the brief (not an HN comment), and the vision
 must change when the news changes. Keep it plausible rather than utopian or
 doomer, put every load-bearing assumption in `assumptions`, and make
@@ -284,17 +356,23 @@ Use the built-in `Artifact` tool's equivalents if the MCP tools below are absent
 2. Get the artifact (`get_artifact`) for its live `version` and `read` mode.
 3. Publish files (`publish_files`) with `slug`, `base_version` = that version,
    `shared_live` = the `read` value if it is users, org or public (omit when owner),
-   `label` = the date, default patch mode, and exactly two files (absolute paths):
+   `label` = the date, default patch mode, and the two data files (absolute paths),
+   plus the unchanged live page only if the tool insists (see below):
    - `{"as": "index.json", "path": "<abs>/out/publish/index.json"}`
    - `{"as": "issues/<date>.json", "path": "<abs>/out/publish/issues/<date>.json"}`
 
-Never publish or edit `index.html` from the daily run. On a version conflict,
-re-read with get_artifact and retry once.
+Never edit `index.html` from the daily run. The built-in `Artifact` tool may
+refuse a publish that omits the page (it requires the page file). In that
+case read the live `index.html` from the artifact, send that file unchanged
+alongside the two JSON files, and confirm afterwards that its sha256 is the
+same as before. Never send the repo's copy or an edited one. On a version
+conflict, re-read and retry once.
 
 ## 8. Final message
 
-End with a short message: the headline, `temperature/100 · mood`, the top three
-developments in one line each (with their figures), whether any consensus
-item made it, and the artifact link. If publishing failed, say so
+End with a short message: the headline, `temperature/100 · mood`, the frontier
+deep dives by title, the top three developments in one line each (with their
+figures), the Postcard horizon and its most speculative milestone, whether
+any consensus item made it, and the artifact link. If publishing failed, say so
 in one line and paste the full contents of `out/publish/dispatch.md` instead,
 so the issue still reaches the reader. Do not commit or push anything.

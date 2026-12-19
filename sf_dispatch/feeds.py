@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field
 
 from .classify import classify
 from .net import clip, fetch_bytes, fetch_json, strip_html
-from .sources import HF_DAILY_PAPERS_URL, HF_MAX_PAPERS, FeedSource
+from .sources import HF_DAILY_PAPERS_URL, HF_MAX_PAPERS, HF_SUMMARY_MAX_CHARS, FeedSource
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 CONTENT = "{http://purl.org/rss/1.0/modules/content/}"
@@ -146,7 +146,7 @@ def collect_hf_papers() -> list[dict]:
                 "organization": (row.get("organization") or {}).get("fullname")
                 or (p.get("organization") or {}).get("fullname"),
                 "daily_date": (p.get("submittedOnDailyAt") or "")[:10],
-                "summary": clip(strip_html(p.get("summary") or row.get("summary") or ""), 500),
+                "summary": clip(strip_html(p.get("summary") or row.get("summary") or ""), HF_SUMMARY_MAX_CHARS),
             }
         )
     papers.sort(key=lambda x: x["upvotes"], reverse=True)

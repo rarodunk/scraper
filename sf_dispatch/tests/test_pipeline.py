@@ -85,6 +85,11 @@ class Windows(unittest.TestCase):
                            "feeds_since": "2026-12-19T12:47:00+00:00"}]}
         self.assertEqual(feed_window_start(idx, self.now), dt.datetime(2026, 12, 19, 12, 47, tzinfo=UTC))
 
+    def test_same_day_rerun_reports_replaced_temperature(self):
+        idx = {"issues": [{"date": "2026-12-20", "temperature": 66}, {"date": "2026-12-19", "temperature": 70, "ai_share_points": 0.4}]}
+        d = history_deltas(idx, "2026-12-20", {"ai_share_points": 0.45})
+        self.assertEqual((d["replacing_temperature"], d["prior_issues"], d["prev_temperature"]), (66, 1, 70))
+
     def test_deltas(self):
         idx = {"issues": [{"date": "2026-12-19", "ai_share_points": 0.40, "temperature": 74},
                           {"date": "2026-12-18", "ai_share_points": 0.30}]}
@@ -110,9 +115,11 @@ def _comment(i, text, replies=1):
             "url": f"https://news.ycombinator.com/item?id={i}"}
 
 
+STORY1 = {**_story(1, 300, True), "text": "We get 107.9 tok/s by streaming expert weights from host RAM."}
+
 COLLECTED = {
     "hn": {
-        "stories": [_story(1, 300, True), _story(2, 100, False)],
+        "stories": [STORY1, _story(2, 100, False)],
         "threads": [{"story_id": 1, "comments": [
             _comment(11, "Open weights are taking off.\nVRAM is the limit.", 9),
             _comment(12, "Agreed, local inference is good enough for most coding work now."),
@@ -120,6 +127,9 @@ COLLECTED = {
             _comment(14, "Yes, and the quantization gains compound."),
             _comment(15, "This is all hype and it will crash."),
             _comment(16, "lol"),
+            _comment(17, "Running a 30B model locally covers 90% of what I used the API for."),
+            _comment(18, "Our team moved most completions to a local box last month."),
+            _comment(19, "What GPU are you using?"),
         ]}],
     },
     "feeds": [{"url": "https://blog.example/p", "title": "Acme AI ARR hits $4.47B", "source_name": "Blog",
@@ -139,16 +149,31 @@ DRAFT = {
          "figures": [{"label": "AI ARR", "value": "$4.47B"}, {"label": "Enterprise customers", "value": "1,200"}],
          "so_what": "Revenue, not pilots.", "sources": ["https://blog.example/p"]},
         {"kind": "tech", "headline": "A launch worth reading about", "so_what": "New capability.",
+         "figures": [{"label": "Decode speed", "value": "107.9 tok/s"}],
          "sources": ["https://x.com/1", "https://news.ycombinator.com/item?id=1"]},
         {"kind": "moat", "company": "Acme", "ticker": None, "direction": "widening",
          "headline": "Acme's revenue per customer implies lock-in",
          "figures": [{"label": "ARR per customer", "value": "~$3.7M", "derived": "4.47B / 1,200"}],
          "so_what": "Big contracts are sticky.", "sources": ["https://blog.example/p"]},
     ],
+    "frontier": [{
+        "title": "Streaming experts from host RAM makes 95B usable on one consumer GPU", "area": "models",
+        "org": "Example Labs", "ticker": None,
+        "what_happened": "A Show HN runs a 95B mixture-of-experts model on a single 24GB card.",
+        "how_it_works": "Only the attention layers and the router stay resident in VRAM; expert weights are streamed "
+                        "from host RAM over PCIe as the router selects them, with a cache of the hottest experts, so "
+                        "the card holds a fraction of the parameters at any moment.",
+        "whats_new": "Prior local runs of this class needed two or more cards or heavy quantization.",
+        "limits": "Throughput depends on PCIe bandwidth and expert locality; batch serving is unproven.",
+        "unlocks": "Frontier-adjacent models on hardware a solo developer already owns.",
+        "figures": [{"label": "Decode speed", "value": "107.9 tok/s"}],
+        "sources": ["https://x.com/1"],
+    }],
     "consensus": [{
         "hn_id": 1, "position": "Local open models are good enough for daily coding.",
         "reasoning": "Commenters report payback in months on consumer GPUs.",
-        "votes": {"c11": "agree", "c12": "agree", "13": "agree", "c14": "agree", "c15": "disagree", "c16": "aside"},
+        "votes": {"c11": "agree", "c12": "agree", "13": "agree", "c14": "agree", "c15": "disagree", "c16": "aside",
+                  "c17": "agree", "c18": "agree", "c19": "aside"},
         "quote": {"comment_id": "c13", "text": "the 3090 box paid for itself in two months"},
     }],
     "essays": [{"title": "Post", "gist": "Gist.", "url": "https://blog.example/p"}],
@@ -159,7 +184,12 @@ DRAFT = {
                        "what_breaks_it": "x", "evidence": ["https://x.com/1"]}],
     "future": {"horizon": "Late 2028", "vision": ["Scene.", "Economics."], "assumptions": ["a", "b", "c"],
                "signals": [{"signal": "s1", "url": "https://x.com/1"}, {"signal": "s2", "url": "https://blog.example/p"}],
-               "would_break_it": "A capex bust."},
+               "would_break_it": "A capex bust.",
+               "timeline": [{"when": "2027", "milestone": "Local 100B-class models are a default dev setup", "confidence": "likely"},
+                            {"when": "2028", "milestone": "Most coding tokens never leave the building", "confidence": "plausible"},
+                            {"when": "2031", "milestone": "Inference spend shifts from API bills to capex", "confidence": "speculative"}],
+               "watch": [{"indicator": "Used RTX 3090 prices", "threshold": "rise 30% in a quarter", "why": "Local demand outruns supply."},
+                         {"indicator": "Open-weight lag to frontier", "threshold": "under 6 months on SWE-bench", "why": "Closed moat narrowing."}]},
 }
 
 
@@ -173,7 +203,11 @@ class Finalize(unittest.TestCase):
 
     def test_valid_draft_is_enriched_from_data(self):
         issue, _ = build_issue(copy.deepcopy(DRAFT), COLLECTED, METRICS)
-        self.assertEqual(issue["schema"], 3)
+        self.assertEqual(issue["schema"], 4)
+        fr = issue["frontier"][0]
+        self.assertEqual((fr["area"], fr["sources"][0]["source"], fr["figures"][0]["value"]), ("models", "x.com", "107.9 tok/s"))
+        self.assertEqual(issue["future"]["timeline"][2]["confidence"], "speculative")
+        self.assertEqual(len(issue["future"]["watch"]), 2)
         dev = issue["developments"]
         self.assertEqual([d["rank"] for d in dev], [1, 2, 3])
         self.assertEqual(dev[0]["sources"][0]["source"], "Blog")  # from data, not draft
@@ -182,7 +216,7 @@ class Finalize(unittest.TestCase):
         self.assertNotIn("direction", dev[0])
         # Consensus counts are computed here, from the labels.
         c = issue["consensus"][0]
-        self.assertEqual((c["agree"], c["disagree"], c["aside"], c["sample"], c["share"]), (4, 1, 1, 6, 0.8))
+        self.assertEqual((c["agree"], c["disagree"], c["aside"], c["sample"], c["share"]), (6, 1, 2, 9, 0.857))
         self.assertEqual((c["title"], c["points"], c["quote"]["author"]), ("s1", 300, "u13"))
         self.assertEqual(issue["essays"][0]["source"], "Blog")
         # Sources: numbered in order of first citation, titles from data, no internal text field.
@@ -196,6 +230,7 @@ class Finalize(unittest.TestCase):
         row = update_index({"issues": []}, issue)["issues"][0]
         self.assertEqual(row["beneficiaries"], ["MU", "Example Labs"])
         self.assertEqual(row["developments"], {"business": 1, "tech": 1, "customer": 0, "moat": 1})
+        self.assertEqual(row["frontier"], [fr["title"]])
 
     def test_hn_comments_are_not_evidence(self):
         def m(d):
@@ -230,15 +265,15 @@ class Finalize(unittest.TestCase):
 
     def test_consensus_below_bar_is_rejected(self):
         def m(d):
-            d["consensus"][0]["votes"].update({"c12": "disagree", "c14": "disagree"})  # 2 agree, 3 disagree
+            d["consensus"][0]["votes"].update({"c12": "disagree", "c14": "disagree"})  # 4 agree, 3 disagree
         p = self._problems(m)
-        self.assertIn("2 of 5 substantive comments agree (40%); below the 75% bar", p)
+        self.assertIn("4 of 7 substantive comments agree (57%); below the 75% bar", p)
 
     def test_consensus_needs_every_label_and_enough_substance(self):
         def m(d):
             d["consensus"][0]["votes"] = {"c11": "agree", "c12": "agree", "c13": "agree", "c14": "aside"}
         p = self._problems(m)
-        self.assertIn("missing c15, c16", p)
+        self.assertIn("missing c15, c16, c17, c18, c19", p)
         self.assertIn("only 3 substantive comments", p)
 
     def test_consensus_quote_must_agree_and_be_verbatim(self):
@@ -246,6 +281,37 @@ class Finalize(unittest.TestCase):
         self.assertIn("must come from a comment labelled agree", p)
         p = self._problems(lambda d: d["consensus"][0]["quote"].__setitem__("text", "the 3090 ... two months"))
         self.assertIn("not a verbatim excerpt", p)
+
+    def test_derived_arithmetic_must_match_value(self):
+        p = self._problems(lambda d: d["developments"][2]["figures"][0].__setitem__("value", "~$37M"))
+        self.assertIn("derived evaluates to 3.725e+06", p)
+        p = self._problems(lambda d: d["developments"][2]["figures"][0].__setitem__("derived", "4.47B / 1,200 + open('x')"))
+        self.assertIn("derived must be arithmetic", p)
+
+    def test_hn_story_text_backs_figures_but_only_its_own(self):
+        p = self._problems(lambda d: d["developments"][1].__setitem__("sources", ["https://x.com/2"]))
+        self.assertIn("['107.9'] not found", p)
+
+    def test_frontier_needs_mechanism_and_valid_area(self):
+        def m(d):
+            d["frontier"][0]["how_it_works"] = "It is faster."
+            d["frontier"][0]["area"] = "vibes"
+            d["frontier"][0]["sources"] = ["https://news.ycombinator.com/item?id=1"]
+        p = self._problems(m)
+        self.assertIn("frontier[0].how_it_works must be 160-1000 chars", p)
+        self.assertIn("area 'vibes'", p)
+        self.assertIn("frontier[0]: needs a primary or reported source", p)
+        self.assertIn("frontier must have 1-3", self._problems(lambda d: d.__setitem__("frontier", [])))
+
+    def test_future_needs_timeline_and_watch(self):
+        def m(d):
+            d["future"]["timeline"] = d["future"]["timeline"][:2]
+            d["future"]["timeline"][0]["confidence"] = "certain"
+            d["future"]["watch"] = []
+        p = self._problems(m)
+        self.assertIn("future.timeline must have 3-5", p)
+        self.assertIn("confidence 'certain'", p)
+        self.assertIn("future.watch must have 2-4", p)
 
     def test_rejects_unsourced_paragraph_and_bad_beneficiary(self):
         def m(d):
