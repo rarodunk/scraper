@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SF Dispatch</title>
+<meta name="claude:search" content="A daily morning dispatch on the mood of AI acceleration in San Francisco, built from Hacker News threads, Bay Area AI writers, tech headlines and local city news. Each issue opens on a freeway billboard over the Golden Gate in fog with the day's headline and an acceleration temperature, then the read, the arguments with verbatim quotes, the day's top stories by attention, essays, launches and an archive of past issues. A newsletter, vibe tracker and daily briefing.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#14100e);--ink:light-dark(#17120f,#f3eee9);--muted:light-dark(#5f5650,#b3a89f);
+  --line:light-dark(#e7e1dc,#2e2622);--panel:light-dark(#f7f3ef,#1d1714);
+  --orange:#e2471f;--accent:light-dark(#c73a14,#ff6a3d);
+  --sky:light-dark(#e2471f,#2a120a);--hill:light-dark(#c93c18,#1c0c07);--tower:light-dark(#8e2912,#e2471f);
+  --tower-lit:light-dark(#a8361a,#ff7a4f);--fog:light-dark(rgba(255,255,255,.92),rgba(92,74,66,.55));
+  --booster:#e2471f;--builder:light-dark(#3b5566,#8fb0c4);--skeptic:light-dark(#a8968a,#9d8b7f);--alarmed:light-dark(#7d1d3f,#d0577f);--other:light-dark(#d9d1ca,#4a403b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Overpass,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit;text-decoration-color:var(--accent);text-underline-offset:3px}
+a:hover{color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+
+/* hero: the 101 billboard in front of the bridge */
+.hero{position:relative;background:var(--sky);color:#fff;overflow:hidden;min-height:clamp(440px,62vh,640px);display:flex}
+.scene{position:absolute;inset:0;width:100%;height:100%}
+.hero-in{position:relative;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.8fr);gap:clamp(16px,3vw,40px);align-items:end;width:100%;padding-top:28px;padding-bottom:40px}
+.mast{grid-column:1/-1;align-self:start;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;font-weight:600;font-size:15px}
+.mast b{font-weight:800;font-size:22px;letter-spacing:-.01em}
+.board{align-self:end}
+.panel{background:#fbfaf8;color:#14100e;padding:clamp(18px,3vw,34px);border:6px solid #14100e;box-shadow:0 18px 0 -6px rgba(0,0,0,.18)}
+.panel h1{font-weight:800;font-size:clamp(30px,4.4vw,52px);line-height:1.05;margin:0 0 12px;letter-spacing:-.015em}
+.panel p{margin:0;font-size:17px;color:#3e3732}
+.legs{display:flex;justify-content:space-around;height:clamp(40px,8vh,90px)}
+.legs i{width:16px;background:#14100e}
+.sign{align-self:end;margin-bottom:clamp(40px,8vh,90px);background:#14100e;color:#fff;border-radius:10px;padding:16px 20px;border:3px solid #fff;outline:6px solid #14100e}
+.sign .lbl{font-size:14px;font-weight:600;color:#d8d0c9}
+.sign .t{font-weight:800;font-size:clamp(56px,7vw,84px);line-height:1}
+.sign .t small{font-size:.35em;font-weight:600;color:#d8d0c9}
+.sign .mood{font-weight:800;font-size:19px;color:#ff8a63;line-height:1.2}
+.meter{height:10px;border-radius:5px;background:#3a302b;margin:10px 0 6px;overflow:hidden}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,#ff8a63,#e2471f)}
+@media(max-width:760px){.hero-in{grid-template-columns:minmax(0,1fr)}.sign{margin-bottom:0}.legs{display:none}}
+
+nav.scroll{display:flex;gap:4px;white-space:nowrap;border-bottom:1px solid var(--line);padding-top:6px;padding-bottom:6px}
+nav.scroll button{flex:none;font:600 15px Overpass,sans-serif;color:var(--ink);background:none;border:0;padding:12px 12px;min-height:44px;border-radius:8px;cursor:pointer}
+nav.scroll button:hover{background:var(--panel);color:var(--accent)}
+.scroll{overflow-x:auto}
+
+main{padding-top:clamp(24px,4vw,48px);padding-bottom:64px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:clamp(24px,4vw,56px)}
+@media(max-width:960px){.cols{grid-template-columns:minmax(0,1fr)}}
+section{margin-bottom:clamp(36px,5vw,60px)}
+h2{font-weight:800;font-size:clamp(26px,3vw,34px);line-height:1.1;margin:0 0 16px;letter-spacing:-.01em}
+h3{font-weight:800;font-size:20px;line-height:1.25;margin:0 0 6px}
+.read p{margin:0 0 16px;max-width:68ch}
+.read p:first-of-type{font-size:20px;line-height:1.5}
+.why{color:var(--muted);font-size:15px;max-width:68ch}
+.meta{color:var(--muted);font-size:14px}
+
+/* figures rail */
+.fig{border-top:4px solid var(--ink);padding-top:12px;margin-bottom:28px}
+.big{font-weight:800;font-size:clamp(48px,6vw,64px);line-height:1;color:var(--accent)}
+.fig p{margin:6px 0 0;font-size:15px;color:var(--muted)}
+.trend{display:flex;align-items:flex-end;gap:3px;height:96px;margin-top:12px}
+.trend i{flex:1 1 0;max-width:22px;background:var(--other);border-radius:2px 2px 0 0;min-height:2px}
+.trend i.now{background:var(--accent)}
+.split .row{display:grid;grid-template-columns:5.2em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:15px;margin:6px 0}
+.split .bar{height:14px;border-radius:7px;background:var(--panel);overflow:hidden}
+.split .bar i{display:block;height:100%}
+.split .pct{text-align:right;font-weight:600}
+
+/* threads */
+.thread{padding:20px 0;border-top:1px solid var(--line)}
+.thread:first-of-type{border-top:0;padding-top:0}
+.take{margin:8px 0 12px;max-width:68ch}
+blockquote{margin:0 0 12px;padding:2px 0 2px 16px;border-left:4px solid var(--c,var(--other));max-width:68ch}
+blockquote p{margin:0}
+blockquote footer{font-size:14px;color:var(--muted);margin-top:4px}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--c);color:#fff;margin-right:6px}
+.chip.lt{color:#14100e}
+
+/* HN's day */
+.hn{list-style:none;margin:0;padding:0}
+.hn li{display:grid;grid-template-columns:2em minmax(0,1fr) 4.2em;gap:4px 10px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line);font-size:15px}
+.hn .rk{color:var(--muted);text-align:right}
+.hn .pts{text-align:right;font-weight:600}
+.hn .b{grid-column:2/4;height:6px;border-radius:3px;background:var(--other)}
+.hn li.ai .b{background:var(--orange)}
+.hn li.ai a{font-weight:600}
+.hn .tag{font-size:13px;color:var(--accent);font-weight:600;margin-left:6px}
+
+/* lists */
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:20px 32px}
+.item{border-top:4px solid var(--ink);padding-top:10px}
+.item p{margin:6px 0 0;font-size:16px}
+.book .item{border-top-color:var(--accent)}
+.tick{font-weight:800;color:var(--accent);margin-right:6px}
+.qotd{background:var(--panel);padding:clamp(22px,4vw,44px);border-radius:4px}
+.qotd p{font-weight:800;font-size:clamp(22px,2.6vw,30px);line-height:1.3;margin:0 0 10px;max-width:40ch}
+.archive{list-style:none;margin:0;padding:0}
+.archive li{border-top:1px solid var(--line)}
+.archive button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:12px;align-items:center;width:100%;padding:12px 4px;min-height:44px}
+.archive button:hover .h{color:var(--accent)}
+.archive button:focus-visible{outline:3px solid var(--accent)}
+.archive .cur .h{color:var(--accent)}
+.archive .tt{font-weight:800;text-align:right}
+details{border-top:1px solid var(--line);padding-top:16px;font-size:15px}
+summary{cursor:pointer;font-weight:800;font-size:18px;min-height:44px;display:flex;align-items:center}
+details li{margin:4px 0}
+.bad{color:var(--alarmed);font-weight:600}
+.state{padding:40px 0;color:var(--muted)}
+@media(prefers-reduced-motion:no-preference){.fogs{animation:drift 60s ease-in-out infinite alternate}@keyframes drift{to{transform:translateX(-40px)}}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <svg class="scene" viewBox="0 0 1200 600" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+    <path d="M0 470 C180 430 300 455 430 440 C560 425 640 470 760 462 L760 600 L0 600Z" fill="var(--hill)" opacity=".7"/>
+    <path d="M700 480 C820 440 980 420 1200 430 L1200 600 L700 600Z" fill="var(--hill)"/>
+    <g id="cables" stroke="var(--tower)" fill="none"></g>
+    <g fill="var(--tower)">
+      <path d="M948 44h44v556h-44z"/><path d="M1048 44h44v556h-44z"/>
+      <path d="M956 26h28v20h-28z"/><path d="M1056 26h28v20h-28z"/>
+      <path d="M992 70h56v22h-56zM992 170h56v22h-56zM992 270h56v22h-56zM992 370h56v20h-56z"/>
+      <path d="M900 470h300v18H900zM0 470h948v18H0z"/>
+    </g>
+    <g fill="var(--tower-lit)"><path d="M948 44h8v556h-8z"/><path d="M1048 44h8v556h-8z"/></g>
+    <g class="fogs" fill="var(--fog)">
+      <ellipse cx="160" cy="560" rx="360" ry="70"/><ellipse cx="620" cy="575" rx="420" ry="60"/>
+      <ellipse cx="1050" cy="560" rx="340" ry="80"/><ellipse cx="860" cy="520" rx="200" ry="34" opacity=".7"/>
+    </g>
+  </svg>
+  <div class="wrap hero-in">
+    <div class="mast"><b>SF Dispatch</b><span id="dateline">Morning edition</span><span id="issueno"></span></div>
+    <div class="board">
+      <div class="panel" id="panel"><h1 id="headline">Pulling today’s dispatch…</h1><p id="dek">Loading the archive.</p></div>
+      <div class="legs"><i></i><i></i></div>
+    </div>
+    <div class="sign" id="sign" hidden>
+      <div class="lbl">Acceleration temperature</div>
+      <div class="t"><span id="temp"></span><small>/100</small></div>
+      <div class="meter"><i id="meter" style="width:0"></i></div>
+      <div class="mood" id="mood"></div>
+    </div>
+  </div>
+</header>
+
+<nav class="scroll wrap" id="nav" aria-label="Sections">
+  <button data-go="read">The read</button><button data-go="threads">Arguments</button><button data-go="front">HN’s day</button>
+  <button data-go="shipped">Shipped</button><button data-go="essays">Essays</button><button data-go="research">Research</button>
+  <button data-go="city">The city</button><button data-go="book">For the book</button><button data-go="archive">Archive</button>
+</nav>
+
+<main class="wrap" id="main"><div class="state" id="state">Loading…</div></main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Only http(s) links reach an href; anything else renders as plain text.
+const href = u => /^https?:\/\//i.test(String(u || '')) ? esc(u) : '#';
+const pct = x => x == null ? 'n/a' : Math.round(x * 100) + '%';
+const STANCE = {booster:'Booster', builder:'Builder', skeptic:'Skeptic', alarmed:'Alarmed', other:'Other'};
+const fmtDate = d => { const [y,m,dd] = d.split('-').map(Number); return new Date(y, m-1, dd).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}); };
+const shortDate = d => { const [y,m,dd] = d.split('-').map(Number); return new Date(y, m-1, dd).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); };
+
+// Suspender cables: drawn once, purely decorative.
+(() => {
+  const g = $('cables'); let p = '';
+  const L = x => 470 - (470 - 52) * Math.pow(x / 970, 2.2);      // left main span sag
+  const R = x => 52 + 220 * Math.pow((x - 1070) / 260, 1.6);     // right side span
+  let d = 'M0 470'; for (let x = 0; x <= 970; x += 10) d += ` L${x} ${L(x).toFixed(1)}`;
+  p += `<path d="${d}" stroke-width="7"/>`;
+  d = 'M1070 52'; for (let x = 1070; x <= 1200; x += 10) d += ` L${x} ${R(x).toFixed(1)}`;
+  p += `<path d="${d}" stroke-width="7"/>`;
+  for (let x = 40; x < 948; x += 34) p += `<path d="M${x} ${L(x).toFixed(1)}V470" stroke-width="2"/>`;
+  g.innerHTML = p;
+})();
+
+let INDEX = null;
+const cache = {};
+
+async function getJSON(path) {
+  const r = await fetch(path, {cache: 'no-store'});
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r.json();
+}
+
+function setHero(issue, n) {
+  $('headline').textContent = issue.headline;
+  $('dek').textContent = issue.dek;
+  $('dateline').textContent = fmtDate(issue.date);
+  $('issueno').textContent = n ? `Issue ${n}` : '';
+  $('temp').textContent = issue.temperature;
+  $('meter').style.width = issue.temperature + '%';
+  $('mood').textContent = issue.mood;
+  $('sign').hidden = false;
+  document.title = `SF Dispatch`;
+}
+
+function trendBars(curDate) {
+  // Oldest -> newest, last 30 issues of AI share of HN points.
+  const rows = INDEX.issues.slice(0, 30).reverse();
+  const max = Math.max(0.6, ...rows.map(r => r.ai_share_points || 0));
+  return rows.map(r => `<i class="${r.date === curDate ? 'now' : ''}" style="height:${((r.ai_share_points || 0) / max * 100).toFixed(1)}%" title="${esc(shortDate(r.date))}: ${pct(r.ai_share_points)}"></i>`).join('');
+}
+
+function render(issue) {
+  const m = issue.metrics, hn = m.hn, d = m.deltas || {};
+  const n = INDEX.issues.length - INDEX.issues.findIndex(r => r.date === issue.date);
+  setHero(issue, n);
+
+  const delta = d.ai_share_points_change_pp != null
+    ? `${d.ai_share_points_change_pp > 0 ? '+' : ''}${d.ai_share_points_change_pp}pp vs the previous issue`
+    : 'First issue, so no comparison yet';
+  const avg = d.ai_share_points_7issue_avg != null ? `; trailing 7-issue average ${pct(d.ai_share_points_7issue_avg)}` : '';
+  const split = Object.keys(STANCE).map(s => `<div class="row"><span>${STANCE[s]}</span><span class="bar"><i style="width:${(issue.stance_shares[s] * 100).toFixed(1)}%;background:var(--${s})"></i></span><span class="pct">${pct(issue.stance_shares[s])}</span></div>`).join('');
+
+  const rail = `
+    <div class="fig"><div class="big">${pct(hn.ai_share_points)}</div>
+      <p>of the attention on HN’s top ${hn.top_n} went to AI stories (${hn.ai_count} of ${hn.top_n} stories, ${pct(hn.ai_share_comments)} of comments). ${esc(delta)}${esc(avg)}.</p>
+      <div class="trend" aria-label="AI share of HN points, last ${Math.min(30, INDEX.issues.length)} issues">${trendBars(issue.date)}</div>
+      ${INDEX.issues.length < 3 ? '<p>The trend fills in as issues accumulate.</p>' : ''}
+    </div>
+    <div class="fig split"><h3>How the room split</h3>${split}
+      <p>Stance of ${issue.stance_sample} most-replied comments on the day’s biggest AI threads.</p></div>
+    <p class="why">${esc(issue.temperature_rationale)}</p>`;
+
+  const stanceChip = s => `<span class="chip ${s === 'other' || s === 'skeptic' ? 'lt' : ''}" style="--c:var(--${esc(s)})">${STANCE[s] || esc(s)}</span>`;
+  const threads = issue.threads.map(t => `
+    <article class="thread">
+      <h3><a href="${href(t.hn_url)}">${esc(t.title)}</a></h3>
+      <div class="meta">${t.points.toLocaleString()} points · ${t.num_comments.toLocaleString()} comments · #${t.rank} on the day · <a href="${href(t.url)}">${esc(t.domain)}</a></div>
+      <p class="take">${esc(t.take)}</p>
+      ${t.quotes.map(q => `<blockquote style="--c:var(--${esc(q.stance || 'other')})"><p>${esc(q.text)}</p>
+        <footer>${q.stance ? stanceChip(q.stance) : ''}<a href="${href(q.url)}">${esc(q.author)}</a> · ${q.replies} replies</footer></blockquote>`).join('')}
+    </article>`).join('');
+
+  const maxPts = Math.max(...issue.hn_top.map(s => s.points));
+  const front = issue.hn_top.map(s => `<li class="${s.ai_buckets.length ? 'ai' : ''}"><span class="rk">${s.rank}</span>
+      <span><a href="${href(s.hn_url)}">${esc(s.title)}</a>${s.ai_buckets.length ? `<span class="tag">${esc(s.ai_buckets.map(b => b === 'ai' ? 'AI' : b).join(' · '))}</span>` : ''}</span>
+      <span class="pts">${s.points}</span><span class="b" style="width:${(s.points / maxPts * 100).toFixed(1)}%"></span></li>`).join('');
+
+  const list = (rows, title, body, extra = () => '') => rows.length
+    ? `<div class="items">${rows.map(r => `<div class="item"><h3><a href="${href(r.url)}">${esc(r[title])}</a></h3>${extra(r)}<p>${esc(r[body])}</p></div>`).join('')}</div>`
+    : '<p class="meta">Nothing worth your time here today.</p>';
+  const src = r => r.source ? `<div class="meta">${esc(r.source)}</div>` : '';
+  const q = issue.quote_of_the_day;
+  const health = m.source_health.map(h => `<li>${esc(h.source)}: ${h.ok ? `${h.items} new` : `<span class="bad">failed</span> (${esc(h.error || '')})`}</li>`).join('');
+
+  $('main').innerHTML = `
+  <div class="cols">
+    <div>
+      <section id="read" class="read"><h2>The read</h2>${issue.the_read.map(p => `<p>${esc(p)}</p>`).join('')}</section>
+      <section id="threads"><h2>What the valley is arguing about</h2>${threads}</section>
+    </div>
+    <aside>${rail}</aside>
+  </div>
+  <section id="front"><h2>HN’s day: top ${hn.top_n} by points, AI in orange</h2><ol class="hn">${front}</ol></section>
+  <section id="shipped"><h2>Shipped</h2>${list(issue.shipped, 'what', 'why', src)}</section>
+  <section id="essays"><h2>The essays</h2>${list(issue.essays, 'title', 'gist', src)}</section>
+  <section id="research"><h2>Research frontier</h2>${list(issue.research, 'title', 'gist')}</section>
+  <section id="city"><h2>The city</h2>${list(issue.city, 'title', 'gist')}</section>
+  <section id="book" class="book"><h2>For the book</h2>${issue.for_the_book.length
+      ? `<div class="items">${issue.for_the_book.map(b => `<div class="item"><h3>${b.tickers.map(t => `<span class="tick">${esc(t)}</span>`).join('')}${b.url ? `<a href="${href(b.url)}">${esc(b.theme)}</a>` : esc(b.theme)}</h3><p>${esc(b.note)}</p></div>`).join('')}</div>
+         <p class="meta">Read-throughs from the day’s items, not recommendations.</p>`
+      : '<p class="meta">No public-market read-through today.</p>'}</section>
+  ${q ? `<section class="qotd"><p>“${esc(q.text)}”</p><div class="meta"><a href="${href(q.url)}">${esc(q.author)}</a> on Hacker News</div></section>` : ''}
+  <section id="archive"><h2>Archive</h2><ul class="archive">${INDEX.issues.map(r => `<li class="${r.date === issue.date ? 'cur' : ''}"><button data-date="${esc(r.date)}">
+      <span class="meta">${esc(shortDate(r.date))}</span><span class="h">${esc(r.headline)}</span><span class="tt">${esc(r.temperature)}</span></button></li>`).join('')}</ul></section>
+  <details><summary>How this is made</summary>
+    <p>Every morning a script pulls Hacker News stories from the past 24 hours, the most-replied top-level comments on the eight biggest AI threads, new posts from the tracked Bay Area AI writers, Techmeme and TechCrunch AI headlines, the San Francisco Standard, and Hugging Face’s top daily papers. AI share is computed by a published keyword classifier over HN’s top ${hn.top_n} stories by points; “attention” weights each story by its points. Claude then writes the issue from that packet, and a validator rejects any link that is not in the collected data and any quote that is not a verbatim excerpt of the cited comment. The temperature is Claude’s judgment on a fixed rubric, anchored to these numbers.</p>
+    <p class="meta">Collected ${esc(new Date(m.generated_at).toLocaleString('en-US',{timeZone:'America/Los_Angeles',dateStyle:'medium',timeStyle:'short'}))} PT. Feeds read since ${esc(new Date(m.feeds_since).toLocaleString('en-US',{timeZone:'America/Los_Angeles',dateStyle:'medium',timeStyle:'short'}))} PT.</p>
+    <ul>${health}</ul>
+  </details>`;
+}
+
+async function show(date) {
+  const row = INDEX.issues.find(r => r.date === date) || INDEX.issues[0];
+  try {
+    cache[row.date] ??= await getJSON(`issues/${row.date}.json`);
+    render(cache[row.date]);
+  } catch (e) {
+    $('main').innerHTML = `<div class="state">Couldn’t load the issue for ${esc(row.date)}: ${esc(e.message)}</div>`;
+  }
+}
+
+const fromHash = () => (location.hash.match(/^#issue-(\d{4}-\d{2}-\d{2})$/) || [])[1];
+
+async function boot() {
+  try {
+    INDEX = await getJSON('index.json');
+  } catch (e) {
+    $('headline').textContent = 'The dispatch didn’t load';
+    $('dek').textContent = `Couldn’t read the archive (${e.message}). Reload in a moment.`;
+    $('state').textContent = '';
+    return;
+  }
+  if (!INDEX.issues || !INDEX.issues.length) {
+    $('headline').textContent = 'First dispatch lands tomorrow morning';
+    $('dek').textContent = 'Each issue publishes around 4:45am Pacific.';
+    $('state').textContent = 'No issues yet.';
+    return;
+  }
+  await show(fromHash());
+}
+
+addEventListener('hashchange', () => { if (INDEX && fromHash()) show(fromHash()).then(() => scrollTo({top: 0})); });
+document.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]');
+  if (go) { document.getElementById(go.dataset.go)?.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); return; }
+  const a = e.target.closest('[data-date]');
+  if (a) location.hash = 'issue-' + a.dataset.date;
+});
+boot();
+}
+</script>
+</body>
+</html>
