@@ -82,7 +82,9 @@ the classifier mis-tagged something that matters, say so.
   "temperature": 0-100,                 // see rubric
   "mood": "1-5 words",                  // e.g. "Open-weights pride", "Safety backlash", "Launch-day euphoria"
   "temperature_rationale": "1-2 sentences citing the hard metrics and >= 1 specific thread",
-  "the_read": ["2-5 paragraphs"],       // the vibe, synthesized across HN, writers, river and city
+  "the_read": [                         // 2-5 paragraphs: the vibe, synthesized across HN, writers, river and city
+    {"text": "one paragraph", "sources": ["url", "url"]}   // 1-5 urls from the brief backing THIS paragraph's claims
+  ],
   "threads": [                          // 2-6 HN threads, biggest vibe first
     {"hn_id": 50960304,
      "take": "2-3 sentences: what the room thinks and where it splits",
@@ -92,7 +94,20 @@ the classifier mis-tagged something that matters, say so.
   "essays":  [{"title": "...", "gist": "1-2 sentences", "url": "..."}],   // 0-8 posts from the writers
   "research":[{"title": "...", "gist": "one line", "url": "..."}],        // 0-4 HF papers
   "city":    [{"title": "...", "gist": "one line", "url": "..."}],        // 0-4 SF Standard items
-  "for_the_book": [{"theme": "...", "note": "1-2 sentences", "tickers": ["MU"], "url": "optional"}],  // 0-4
+  "future": {                           // see "The future, from here"
+    "horizon": "Late 2028",             // 1-3 years out
+    "vision": ["scene paragraph", "economics paragraph"],      // 2-3 paragraphs
+    "assumptions": ["...", "...", "..."],                      // 3-5 explicit assumptions the vision depends on
+    "signals": [{"signal": "short label", "url": "..."}],      // 2-5 items from today that point this way
+    "would_break_it": "1-2 sentences: what would make this wrong"
+  },
+  "beneficiaries": [                    // 0-6, usually 3-5; see "Who benefits disproportionately"
+    {"company": "Micron", "ticker": "MU",                      // ticker null for private companies
+     "mechanism": "scarce input",       // scarce input | toll road | distribution | operating leverage | second-order demand | regulatory moat
+     "why": "1-2 sentences: why it captures MORE than its share of the value",
+     "what_breaks_it": "one sentence",
+     "evidence": ["url"]}               // 1-3 urls from today's brief
+  ],
   "quote_of_the_day": {"comment_id": "c...", "text": "verbatim excerpt"},
   "stances": {"c50961543": "alarmed", "...": "..."}   // label EVERY comment id in the brief (>= 80% required)
 }
@@ -105,9 +120,48 @@ Rules that finalize enforces:
   may cut the start or end, never the middle. No paraphrase, no fixing typos.
 - `hn_id` must be a story id from the brief. Titles, points and comment
   counts are filled in from data; don't bother writing them.
-- `tickers` are uppercase symbols. Only name a ticker when an item in the
-  brief directly bears on that company; it is an observation, not a
-  recommendation. Leave `for_the_book` empty on days with nothing real.
+- Every paragraph of `the_read` cites 1-5 sources: the urls whose facts it
+  uses. They render as numbered references, and finalize builds the issue's
+  Sources section from every url cited anywhere, with titles from the data.
+- Tickers are uppercase symbols (MU, BRK.B, 2330.TW); use null for a private
+  company.
+
+### The future, from here
+
+A postcard from 1-3 years out: what living and working in San Francisco
+looks like if today's signals compound. The reader wants to feel the future,
+so the first paragraph is a concrete scene in present tense (a morning in
+SoMa, a startup's standup, a commute, a hospital, a classroom), specific
+enough to picture, with the technology in the background the way phones are
+now. The second paragraph is the economics: what got cheap, what got scarce,
+who captures the value and who doesn't, which ties to the beneficiaries. A
+third paragraph is optional. Extrapolate from today's items, not from
+generic futurism: each signal must be a url from the brief, and the vision
+must change when the news changes. Keep it plausible rather than utopian or
+doomer, put every load-bearing assumption in `assumptions`, and make
+`would_break_it` something observable (a capex pullback, a failed scaling
+result, a court ruling), not "if AI stops improving".
+
+### Who benefits disproportionately
+
+The companies positioned to capture more than their share of the value
+implied by today's news. Disproportionate means the company's gain is large
+relative to its size or its contribution, through one mechanism:
+
+- `scarce input`: owns a bottleneck the buildout needs (HBM, advanced packaging, power, transformers)
+- `toll road`: every unit of AI activity pays it (clouds, payment rails, app stores)
+- `distribution`: already owns the customer and can bolt AI on (incumbent software, devices)
+- `operating leverage`: fixed-cost base where AI raises output much faster than cost
+- `second-order demand`: wins from AI's side effects (cybersecurity after AI-driven attacks, grid equipment, insurance pricing)
+- `regulatory moat`: rules or restrictions that entrench it
+
+Each entry needs at least one evidence url from today's brief: that is why
+the company is on today's list. The `why` may draw on general industry
+knowledge, stated plainly. Prefer listed companies with tickers; private
+labs and startups are fine with `ticker: null`. Give `what_breaks_it` real
+teeth. No price targets, valuation calls or buy/sell language: these are
+observations about who the news favours, not recommendations. On a day with
+nothing real, leave the list empty rather than stretch.
 
 ### Stance labels (attitude toward AI acceleration itself)
 

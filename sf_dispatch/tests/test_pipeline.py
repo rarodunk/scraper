@@ -115,20 +115,30 @@ COLLECTED = {
              "url": "https://news.ycombinator.com/item?id=12"},
         ]}],
     },
-    "feeds": [{"url": "https://blog.example/p", "source_name": "Blog", "published": "2026-12-19T10:00:00+00:00"}],
+    "feeds": [{"url": "https://blog.example/p", "title": "A post", "source_name": "Blog", "published": "2026-12-19T10:00:00+00:00"}],
     "papers": [],
 }
 METRICS = {"date": "2026-12-19", "generated_at": "2026-12-19T12:45:00+00:00", "feeds_since": "2026-12-18T10:45:00+00:00",
+           "source_health": [{"source": "Test", "id": "t", "ok": True, "items": 1}],
            "hn": compute_hn_metrics(COLLECTED["hn"]["stories"]), "feeds": {"writers_posts": 1}}
 DRAFT = {
     "date": "2026-12-19", "headline": "Open weights have a day", "dek": "Short dek.", "temperature": 60,
-    "mood": "Builder optimism", "temperature_rationale": "Because.", "the_read": ["One.", "Two."],
+    "mood": "Builder optimism", "temperature_rationale": "Because.",
+    "the_read": [{"text": "One.", "sources": ["https://news.ycombinator.com/item?id=1"]},
+                 {"text": "Two.", "sources": ["https://blog.example/p", "https://news.ycombinator.com/item?id=11"]}],
     "threads": [
         {"hn_id": 1, "take": "Room is upbeat.", "quotes": [{"comment_id": "c11", "text": "Open weights are taking off. VRAM is the limit.", "stance": "booster"}]},
         {"hn_id": "2", "take": "Not AI but big.", "quotes": []},
     ],
     "shipped": [], "essays": [{"title": "Post", "gist": "Gist.", "url": "https://blog.example/p"}],
-    "research": [], "city": [], "for_the_book": [{"theme": "Memory", "note": "n", "tickers": ["MU"]}],
+    "research": [], "city": [],
+    "beneficiaries": [{"company": "Micron", "ticker": "MU", "mechanism": "scarce input", "why": "HBM is the bottleneck.",
+                       "what_breaks_it": "HBM oversupply.", "evidence": ["https://blog.example/p"]},
+                      {"company": "Example Labs", "ticker": None, "mechanism": "distribution", "why": "Private.",
+                       "what_breaks_it": "x", "evidence": ["https://x.com/1"]}],
+    "future": {"horizon": "Late 2028", "vision": ["Scene.", "Economics."], "assumptions": ["a", "b", "c"],
+               "signals": [{"signal": "s1", "url": "https://x.com/1"}, {"signal": "s2", "url": "https://blog.example/p"}],
+               "would_break_it": "A capex bust."},
     "quote_of_the_day": {"comment_id": 12, "text": "all hype and it will crash"},
     "stances": {"c11": "booster", "12": "skeptic"},
 }
@@ -142,6 +152,38 @@ class Finalize(unittest.TestCase):
         self.assertEqual(t["quotes"][0]["author"], "ann")
         self.assertEqual(issue["essays"][0]["source"], "Blog")
         self.assertEqual(issue["stance_shares"]["booster"], 0.5)
+        # Sources: numbered in order of first citation, titles taken from data.
+        cited = issue["sources"]["cited"]
+        self.assertEqual(cited[0]["url"], "https://news.ycombinator.com/item?id=1")
+        self.assertEqual(issue["the_read"][0]["refs"], [1])
+        self.assertEqual(len({c["url"] for c in cited}), len(cited))
+        self.assertEqual(issue["beneficiaries"][0]["evidence"][0]["source"], "Blog")
+        self.assertEqual(issue["beneficiaries"][1]["ticker"], None)
+        self.assertEqual(issue["future"]["signals"][1]["ref"], issue["beneficiaries"][0]["refs"][0])
+        self.assertEqual(update_index({"issues": []}, issue)["issues"][0]["beneficiaries"], ["MU", "Example Labs"])
+
+    def test_rejects_unsourced_paragraph_and_bad_beneficiary(self):
+        def m(d):
+            d["the_read"][0] = "plain string paragraph"
+            d["beneficiaries"][0]["mechanism"] = "vibes"
+            d["beneficiaries"][0]["evidence"] = ["https://made.up/"]
+            d["beneficiaries"][1]["ticker"] = "mu"
+        p = self._problems(m)
+        self.assertIn("the_read[0]", p)
+        self.assertIn("mechanism 'vibes'", p)
+        self.assertIn("beneficiaries[0].evidence[0]: url not in collected data", p)
+        self.assertIn("beneficiaries[1]: ticker", p)
+
+    def test_rejects_thin_future(self):
+        def m(d):
+            d["future"]["assumptions"] = ["only one"]
+            d["future"]["signals"] = [{"signal": "s", "url": "https://made.up/"}]
+            del d["future"]["would_break_it"]
+        p = self._problems(m)
+        self.assertIn("future.assumptions", p)
+        self.assertIn("future.signals must have 2-5", p)
+        self.assertIn("future.signals[0]: url not in collected data", p)
+        self.assertIn("would_break_it", p)
 
     def _problems(self, mutate):
         d = copy.deepcopy(DRAFT)

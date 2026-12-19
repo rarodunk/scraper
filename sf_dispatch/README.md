@@ -34,12 +34,26 @@ selected `issues/<date>.json`; the daily run never touches it.
   anchored to the numbers above. It is the one soft number; its rationale is
   printed next to it.
 
+## Sections beyond the news
+
+- The future, from here: a 1-3 year scenario for life in SF, built from the
+  day's signals, with its assumptions, linked signals, and what would break it.
+- Who benefits disproportionately: 3-5 companies (ticker, or null if private),
+  each with a mechanism (scarce input, toll road, distribution, operating
+  leverage, second-order demand, regulatory moat), evidence links from the
+  day's data, and what breaks the thesis. The page tallies the most-named
+  companies across the last 30 issues.
+- Sources: every paragraph of the read carries numbered references, and each
+  issue lists everything it cites plus every feed read that morning.
+
 ## Guarantees enforced by `finalize.py`
 
 Every link must appear in `collected.json`; every quote must be a contiguous
-verbatim excerpt of the cited comment; titles, points, comment counts,
-authors and permalinks are filled from data rather than taken from the
-draft; at least 80% of sampled comments must carry a stance label.
+verbatim excerpt of the cited comment; every paragraph of the read cites 1-5
+sources and every beneficiary 1-3 evidence links; titles, points, comment
+counts, authors and permalinks are filled from data rather than taken from
+the draft; the Sources list is generated, never written by hand; at least
+80% of sampled comments must carry a stance label.
 
 ## Run by hand
 

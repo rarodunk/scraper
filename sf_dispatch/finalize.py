@@ -24,10 +24,16 @@ import json
 import pathlib
 import sys
 
+import re
+
 from .net import normalize_ws
+from .sources import FEEDS, HF_DAILY_PAPERS_URL
 
 STANCES = ("booster", "builder", "skeptic", "alarmed", "other")
-SCHEMA_VERSION = 1
+# Why a company captures more than its share of the value AI creates.
+MECHANISMS = ("scarce input", "toll road", "distribution", "operating leverage", "second-order demand", "regulatory moat")
+TICKER = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")  # MU, BRK.B, 2330.TW
+SCHEMA_VERSION = 2
 INDEX_KEEP = 730  # two years of compact index rows (~250 bytes each)
 
 
@@ -37,18 +43,25 @@ class DraftError(Exception):
         self.problems = problems
 
 
-def _lookups(collected: dict) -> tuple[dict, dict, dict, set[str]]:
+def _lookups(collected: dict) -> tuple[dict, dict, dict, dict[str, dict]]:
+    """Index the collected data. `meta` maps every citable URL to a title and
+    source name taken from the data itself; it is both the allow-list for links
+    and what the Sources section is built from."""
     stories = {s["id"]: s for s in collected["hn"]["stories"]}
     comments = {cm["id"]: cm for t in collected["hn"]["threads"] for cm in t["comments"]}
     feed_by_url = {i["url"]: i for i in collected["feeds"]}
-    urls: set[str] = set(feed_by_url)
+    meta: dict[str, dict] = {}
     for s in stories.values():
-        urls.update({s["url"], s["hn_url"]})
+        meta.setdefault(s["url"], {"title": s["title"], "source": s["domain"], "kind": "story"})
+        meta[s["hn_url"]] = {"title": s["title"], "source": "Hacker News", "kind": "hn"}
     for cm in comments.values():
-        urls.add(cm["url"])
+        story = stories.get(cm["story_id"], {})
+        meta[cm["url"]] = {"title": f"{cm['author']} on “{story.get('title', '')}”", "source": "Hacker News comment", "kind": "comment"}
+    for i in feed_by_url.values():
+        meta[i["url"]] = {"title": i["title"], "source": i["source_name"], "kind": "feed"}
     for p in collected["papers"]:
-        urls.add(p["url"])
-    return stories, comments, feed_by_url, urls
+        meta[p["url"]] = {"title": p["title"], "source": "Hugging Face papers", "kind": "paper"}
+    return stories, comments, feed_by_url, meta
 
 
 def _as_int(x) -> int | None:
@@ -86,7 +99,13 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
     """Return (issue, warnings). Raises DraftError listing every problem found."""
     problems: list[str] = []
     warnings: list[str] = []
-    stories, comments, feed_by_url, urls = _lookups(collected)
+    stories, comments, feed_by_url, meta = _lookups(collected)
+    cited: list[str] = []  # every URL the issue links to, in order of first use -> Sources section
+
+    def cite(u: str) -> int:
+        if u not in cited:
+            cited.append(u)
+        return cited.index(u) + 1
 
     def need(key: str, typ: type):
         v = draft.get(key)
@@ -95,9 +114,11 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
             return typ()
         return v
 
-    def check_url(u, where):
-        if u not in urls:
+    def check_url(u, where) -> bool:
+        if u not in meta:
             problems.append(f"{where}: url not in collected data: {u!r}")
+            return False
+        return True
 
     if draft.get("date") != metrics["date"]:
         problems.append(f"date {draft.get('date')!r} != collection date {metrics['date']!r}")
@@ -115,9 +136,20 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
     if not mood or len(mood.split()) > 5:
         problems.append("mood must be 1-5 words")
     rationale = need("temperature_rationale", str).strip()
-    the_read = need("the_read", list)
-    if not 2 <= len(the_read) <= 5 or not all(isinstance(p, str) and p.strip() for p in the_read):
-        problems.append("the_read must be 2-5 non-empty paragraphs")
+    # The read: every paragraph carries the sources it rests on, rendered as numbered refs.
+    the_read = []
+    raw_read = need("the_read", list)
+    if not 2 <= len(raw_read) <= 5:
+        problems.append("the_read must be 2-5 paragraphs")
+    for n, para in enumerate(raw_read):
+        if not isinstance(para, dict) or not str(para.get("text") or "").strip():
+            problems.append(f'the_read[{n}]: must be {{"text": ..., "sources": [urls]}}')
+            continue
+        srcs = para.get("sources") or []
+        if not 1 <= len(srcs) <= 5:
+            problems.append(f"the_read[{n}]: cite 1-5 sources (has {len(srcs)})")
+        refs = [cite(u) for k, u in enumerate(srcs) if check_url(u, f"the_read[{n}].sources[{k}]")]
+        the_read.append({"text": para["text"].strip(), "refs": sorted(set(refs))})
 
     # Threads: titles/points/links come from collected data, not the draft.
     threads = []
@@ -134,6 +166,9 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         for q in quotes:
             if q and comments[q["comment_id"]]["story_id"] != sid:
                 problems.append(f"threads[{n}]: quote c{q['comment_id']} belongs to a different story")
+        cite(s["hn_url"])
+        for q in quotes:
+            cite(q["url"])
         threads.append({
             "hn_id": sid, "title": s["title"], "url": s["url"], "hn_url": s["hn_url"], "domain": s["domain"],
             "points": s["points"], "num_comments": s["num_comments"], "rank": s["rank"],
@@ -153,7 +188,8 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
             for f in fields:
                 if not str(r.get(f) or "").strip():
                     problems.append(f"{key}[{n}]: missing {f}")
-            check_url(r.get("url"), f"{key}[{n}]")
+            if check_url(r.get("url"), f"{key}[{n}]"):
+                cite(r["url"])
             row = {f: str(r.get(f) or "").strip() for f in fields}
             row["url"] = r.get("url")
             fi = feed_by_url.get(r.get("url"))
@@ -168,8 +204,65 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
     research = linked_list("research", ("title", "gist"), 0, 4)
     city = linked_list("city", ("title", "gist"), 0, 4)
 
+    # Who benefits disproportionately: the equity read-through. Each company needs a
+    # mechanism (why it captures outsized value) and evidence from today's data.
+    beneficiaries = []
+    raw_ben = need("beneficiaries", list)
+    if len(raw_ben) > 6:
+        problems.append("beneficiaries must have <= 6 entries")
+    for n, b in enumerate(raw_ben):
+        for f in ("company", "mechanism", "why", "what_breaks_it"):
+            if not str(b.get(f) or "").strip():
+                problems.append(f"beneficiaries[{n}]: missing {f}")
+        if b.get("mechanism") and b["mechanism"] not in MECHANISMS:
+            problems.append(f"beneficiaries[{n}]: mechanism {b['mechanism']!r} not in {MECHANISMS}")
+        ticker = b.get("ticker")
+        if ticker is not None and not (isinstance(ticker, str) and TICKER.match(ticker)):
+            problems.append(f"beneficiaries[{n}]: ticker must be an uppercase symbol or null for private companies")
+        ev = b.get("evidence") or []
+        if not 1 <= len(ev) <= 3:
+            problems.append(f"beneficiaries[{n}]: give 1-3 evidence urls from today's data")
+        refs = [cite(u) for k, u in enumerate(ev) if check_url(u, f"beneficiaries[{n}].evidence[{k}]")]
+        beneficiaries.append({
+            "company": str(b.get("company", "")).strip(), "ticker": ticker,
+            "mechanism": b.get("mechanism"), "why": str(b.get("why", "")).strip(),
+            "what_breaks_it": str(b.get("what_breaks_it", "")).strip(),
+            "evidence": [{"url": u, "title": meta[u]["title"], "source": meta[u]["source"]} for u in ev if u in meta],
+            "refs": refs,
+        })
+
+    # The future, from here: a grounded scenario with its assumptions on the table.
+    future = None
+    fut = need("future", dict)
+    if fut:
+        vision = fut.get("vision") or []
+        assumptions = fut.get("assumptions") or []
+        signals = fut.get("signals") or []
+        if not str(fut.get("horizon") or "").strip() or len(str(fut.get("horizon"))) > 40:
+            problems.append("future.horizon: 1-40 chars, e.g. 'Late 2028'")
+        if not 2 <= len(vision) <= 3 or not all(isinstance(v, str) and v.strip() for v in vision):
+            problems.append("future.vision must be 2-3 paragraphs")
+        if not 3 <= len(assumptions) <= 5 or not all(isinstance(a, str) and a.strip() for a in assumptions):
+            problems.append("future.assumptions must be 3-5 strings")
+        if not 2 <= len(signals) <= 5:
+            problems.append("future.signals must have 2-5 entries")
+        sig_out = []
+        for k, sg in enumerate(signals):
+            if not str(sg.get("signal") or "").strip():
+                problems.append(f"future.signals[{k}]: missing signal")
+            if check_url(sg.get("url"), f"future.signals[{k}]"):
+                sig_out.append({"signal": sg["signal"].strip(), "url": sg["url"], "ref": cite(sg["url"])})
+        if not str(fut.get("would_break_it") or "").strip():
+            problems.append("future.would_break_it is required")
+        future = {
+            "horizon": str(fut.get("horizon", "")).strip(), "vision": [v.strip() for v in vision if isinstance(v, str)],
+            "assumptions": [a.strip() for a in assumptions if isinstance(a, str)], "signals": sig_out,
+            "would_break_it": str(fut.get("would_break_it", "")).strip(),
+        }
+
+    # Legacy (schema 1) field; still validated if a draft includes it.
     book = []
-    for n, b in enumerate(need("for_the_book", list)):
+    for n, b in enumerate(draft.get("for_the_book") or []):
         if not str(b.get("theme") or "").strip() or not str(b.get("note") or "").strip():
             problems.append(f"for_the_book[{n}]: needs theme and note")
         tickers = b.get("tickers") or []
@@ -184,6 +277,8 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         problems.append("for_the_book must have <= 4 entries")
 
     qotd = _check_quote(draft.get("quote_of_the_day") or {}, comments, "quote_of_the_day", problems)
+    if qotd:
+        cite(qotd["url"])
 
     # Stances: one label per sampled comment -> the booster/skeptic split.
     raw_stances = need("stances", dict)
@@ -207,6 +302,16 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
 
     if not essays and metrics["feeds"]["writers_posts"]:
         warnings.append("no essays featured although writers posted")
+    if not beneficiaries:
+        warnings.append("no beneficiaries named")
+
+    # Sources: everything cited (numbered, titles from data) + everything read this morning.
+    feed_urls = {f.id: f.url for f in FEEDS}
+    feed_urls.update({"hn": "https://news.ycombinator.com/", "hf": HF_DAILY_PAPERS_URL.replace("/api/", "/")})
+    sources = {
+        "cited": [{"n": i, "url": u, **meta[u]} for i, u in enumerate(cited, start=1)],
+        "consulted": [{**h, "url": feed_urls.get(h["id"], "")} for h in metrics["source_health"]],
+    }
 
     issue = {
         "schema": SCHEMA_VERSION,
@@ -217,13 +322,16 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         "temperature": temperature,
         "mood": mood,
         "temperature_rationale": rationale,
-        "the_read": [p.strip() for p in the_read],
+        "the_read": the_read,
         "threads": threads,
         "shipped": shipped,
         "essays": essays,
         "research": research,
         "city": city,
+        "future": future,
+        "beneficiaries": beneficiaries,
         "for_the_book": book,
+        "sources": sources,
         "quote_of_the_day": qotd,
         "stances": stances,
         "stance_shares": stance_shares,
@@ -245,7 +353,7 @@ def to_markdown(issue: dict, artifact_url: str = "") -> str:
     L = [f"# {issue['headline']}", "", f"*{issue['date']} · temperature {issue['temperature']}/100 · {issue['mood']}*", "",
          issue["dek"], "", f"_{issue['temperature_rationale']}_", ""]
     L += [f"AI share of HN's top {m['top_n']}: {m['ai_share_points']:.0%} of points, {m['ai_count']} of {m['top_n']} stories.", ""]
-    L += ["## The read", ""] + [p + "\n" for p in issue["the_read"]]
+    L += ["## The read", ""] + [p["text"] + " " + "".join(f"[{r}]" for r in p["refs"]) + "\n" for p in issue["the_read"]]
     L += ["## What the valley is arguing about", ""]
     for t in issue["threads"]:
         L += [f"### [{t['title']}]({t['hn_url']}) ({t['points']} pts, {t['num_comments']} comments)", "", t["take"], ""]
@@ -254,6 +362,18 @@ def to_markdown(issue: dict, artifact_url: str = "") -> str:
                              ("research", "Research frontier", "title", "gist"), ("city", "The city", "title", "gist")):
         if issue[key]:
             L += [f"## {label}", ""] + [f"- [{r[a]}]({r['url']}): {r[b]}" for r in issue[key]] + [""]
+    f = issue.get("future")
+    if f:
+        L += [f"## The future, from here: {f['horizon']}", ""] + [v + "\n" for v in f["vision"]]
+        L += ["Assumptions:", ""] + [f"- {a}" for a in f["assumptions"]] + [""]
+        L += ["Signals from today:", ""] + [f"- [{s['signal']}]({s['url']})" for s in f["signals"]] + [""]
+        L += [f"What would break it: {f['would_break_it']}", ""]
+    if issue.get("beneficiaries"):
+        L += ["## Who benefits disproportionately", ""]
+        for b in issue["beneficiaries"]:
+            ev = ", ".join(f"[{e['source']}]({e['url']})" for e in b["evidence"])
+            L += [f"- **{b['company']}** ({b['ticker'] or 'private'}, {b['mechanism']}): {b['why']} Breaks if: {b['what_breaks_it']} Evidence: {ev}"]
+        L.append("")
     if issue["for_the_book"]:
         L += ["## For the book", ""]
         L += [f"- {r['theme']}{' (' + ', '.join(r['tickers']) + ')' if r['tickers'] else ''}: {r['note']}" for r in issue["for_the_book"]]
@@ -261,6 +381,8 @@ def to_markdown(issue: dict, artifact_url: str = "") -> str:
     q = issue["quote_of_the_day"]
     if q:
         L += ["## Quote of the day", "", f"> {q['text']}", f"> ([{q['author']}]({q['url']}))", ""]
+    if issue.get("sources"):
+        L += ["## Sources", ""] + [f"{c['n']}. [{c['title']}]({c['url']}) ({c['source']})" for c in issue["sources"]["cited"]] + [""]
     if artifact_url:
         L += [f"[Open the dispatch]({artifact_url})"]
     return "\n".join(L)
@@ -280,6 +402,8 @@ def index_entry(issue: dict) -> dict:
         "ai_share_count": m["hn"]["ai_share_count"],
         "ai_share_comments": m["hn"]["ai_share_comments"],
         "stance_shares": issue["stance_shares"],
+        # Ticker, or company name for private ones: feeds the "most-named" tally on the page.
+        "beneficiaries": [b["ticker"] or b["company"] for b in issue.get("beneficiaries") or []],
     }
 
 

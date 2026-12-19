@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SF Dispatch</title>
-<meta name="claude:search" content="A daily morning dispatch on the mood of AI acceleration in San Francisco, built from Hacker News threads, Bay Area AI writers, tech headlines and local city news. Each issue opens on a freeway billboard over the Golden Gate in fog with the day's headline and an acceleration temperature, then the read, the arguments with verbatim quotes, the day's top stories by attention, essays, launches and an archive of past issues. A newsletter, vibe tracker and daily briefing.">
+<meta name="claude:search" content="A daily morning dispatch on the mood of AI acceleration in San Francisco, built from Hacker News threads, Bay Area AI writers, tech headlines and local city news. Each issue opens on a freeway billboard over the Golden Gate in fog with the day&#39;s headline and an acceleration temperature, then a sourced read with numbered references, the arguments with verbatim quotes, a postcard-from-the-future scenario with its assumptions, companies positioned to benefit disproportionately, the day&#39;s top stories, a full source list and an archive. A newsletter, vibe tracker and daily briefing.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
@@ -113,6 +113,35 @@ details{border-top:1px solid var(--line);padding-top:16px;font-size:15px}
 summary{cursor:pointer;font-weight:800;font-size:18px;min-height:44px;display:flex;align-items:center}
 details li{margin:4px 0}
 .bad{color:var(--alarmed);font-weight:600}
+sup.ref{font-size:13px;line-height:0;margin-left:2px}
+sup.ref a{color:var(--accent);text-decoration:none;font-weight:600;padding:0 1px}
+.bleed{margin-left:calc(50% - 50vw);margin-right:calc(50% - 50vw);padding:clamp(32px,5vw,64px) max(5vw,16px)}
+.post{background:#14100e;color:#f3eee9}
+.post>div{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+@media(max-width:860px){.post>div{grid-template-columns:minmax(0,1fr)}}
+.post h2{color:#fff;font-size:clamp(30px,4vw,46px)}
+.post h2 span{color:#ff6a3d}
+.post .vision p{font-size:19px;line-height:1.6;margin:0 0 16px;max-width:62ch}
+.post .vision p:first-child{font-size:21px}
+.post h3{color:#ff8a63;font-size:16px;margin:18px 0 6px}
+.post h3:first-child{margin-top:0}
+.post ul{margin:0;padding-left:18px;font-size:15px;color:#d8d0c9}
+.post li{margin:5px 0}
+.post a{color:#fff;text-decoration-color:#ff6a3d}
+.post .breaks{border:2px solid #ff6a3d;border-radius:6px;padding:12px 14px;font-size:15px;margin-top:18px}
+.ben .item{border-top-color:var(--accent)}
+.ben .tk{font-weight:800;font-size:28px;line-height:1;color:var(--accent)}
+.ben .co{font-weight:800;font-size:18px;margin:4px 0 6px}
+.ben .mech{display:inline-block;font-size:13px;font-weight:600;padding:1px 9px;border-radius:99px;border:1.5px solid var(--accent);color:var(--accent)}
+.ben .brk{color:var(--muted);font-size:15px}
+.ben .ev{font-size:14px;color:var(--muted);margin-top:8px}
+.srcs{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+@media(max-width:860px){.srcs{grid-template-columns:minmax(0,1fr)}}
+.srcs ol{margin:0;padding-left:2.2em;font-size:15px}
+.srcs ol li{margin:6px 0}
+.srcs ul{list-style:none;margin:0;padding:0;font-size:15px}
+.srcs ul li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
+.srcs .n{color:var(--muted);white-space:nowrap}
 .state{padding:40px 0;color:var(--muted)}
 @media(prefers-reduced-motion:no-preference){.fogs{animation:drift 60s ease-in-out infinite alternate}@keyframes drift{to{transform:translateX(-40px)}}}
 </style>
@@ -153,7 +182,8 @@ details li{margin:4px 0}
 <nav class="scroll wrap" id="nav" aria-label="Sections">
   <button data-go="read">The read</button><button data-go="threads">Arguments</button><button data-go="front">HN’s day</button>
   <button data-go="shipped">Shipped</button><button data-go="essays">Essays</button><button data-go="research">Research</button>
-  <button data-go="city">The city</button><button data-go="book">For the book</button><button data-go="archive">Archive</button>
+  <button data-go="future">The future</button><button data-go="city">The city</button><button data-go="book">Who benefits</button>
+  <button data-go="sources">Sources</button><button data-go="archive">Archive</button>
 </nav>
 
 <main class="wrap" id="main"><div class="state" id="state">Loading…</div></main>
@@ -231,6 +261,43 @@ function render(issue) {
       <p>Stance of ${issue.stance_sample} most-replied comments on the day’s biggest AI threads.</p></div>
     <p class="why">${esc(issue.temperature_rationale)}</p>`;
 
+  // Numbered refs point straight at the cited source (schema 2); schema-1 issues have plain-string paragraphs.
+  const cited = issue.sources?.cited || [];
+  const refs = ns => (ns || []).map(n => { const c = cited[n - 1]; return c ? `<sup class="ref"><a href="${href(c.url)}" title="${esc(c.source)}: ${esc(c.title)}">${n}</a></sup>` : ''; }).join('');
+  const readHtml = issue.the_read.map(p => typeof p === 'string' ? `<p>${esc(p)}</p>` : `<p>${esc(p.text)}${refs(p.refs)}</p>`).join('');
+
+  // Most-named beneficiaries across the archive's last 30 issues.
+  const tally = {};
+  INDEX.issues.slice(0, 30).forEach(r => (r.beneficiaries || []).forEach(b => tally[b] = (tally[b] || 0) + 1));
+  const top = Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const named = INDEX.issues.slice(0, 30).filter(r => r.beneficiaries).length;
+  const tallyHtml = top.length ? `<div class="fig split"><h3>Most-named beneficiaries</h3>${top.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span class="bar"><i style="width:${(v / named * 100).toFixed(1)}%;background:var(--accent)"></i></span><span class="pct">${v}</span></div>`).join('')}
+      <p>Issues naming each company, out of the last ${named}.</p></div>` : '';
+
+  const f = issue.future;
+  const futureHtml = f ? `<section id="future" class="bleed post"><div>
+      <div class="vision"><h2>Postcard from <span>${esc(f.horizon)}</span></h2>${f.vision.map(v => `<p>${esc(v)}</p>`).join('')}
+        <p class="meta" style="color:#b3a89f">A scenario extrapolated from today’s signals, not a forecast.</p></div>
+      <div><h3>Assuming</h3><ul>${f.assumptions.map(a => `<li>${esc(a)}</li>`).join('')}</ul>
+        <h3>Signals from today</h3><ul>${f.signals.map(g => `<li><a href="${href(g.url)}">${esc(g.signal)}</a></li>`).join('')}</ul>
+        <div class="breaks"><b>What would break it.</b> ${esc(f.would_break_it)}</div></div>
+    </div></section>` : '';
+
+  const benHtml = issue.beneficiaries ? (issue.beneficiaries.length
+    ? `<div class="items">${issue.beneficiaries.map(b => `<div class="item">
+        <div class="tk">${esc(b.ticker || 'Private')}</div><div class="co">${esc(b.company)}</div>
+        <span class="mech">${esc(b.mechanism)}</span><p>${esc(b.why)}</p>
+        <p class="brk"><b>Breaks if:</b> ${esc(b.what_breaks_it)}</p>
+        <div class="ev">Evidence: ${b.evidence.map((e, i) => `<a href="${href(e.url)}">${esc(e.source)}</a>${refs([b.refs[i]])}`).join(', ')}</div></div>`).join('')}</div>
+       <p class="meta">Companies positioned to capture more than their share of the value in today’s news. Observations from public reporting, not recommendations.</p>`
+    : '<p class="meta">No clear disproportionate winner in today’s news.</p>') : null;
+
+  const srcHtml = issue.sources ? `<section id="sources"><h2>Sources</h2><div class="srcs">
+      <div><h3>Cited in this issue</h3><ol>${cited.map(c => `<li><a href="${href(c.url)}">${esc(c.title)}</a> <span class="meta">${esc(c.source)}</span></li>`).join('')}</ol></div>
+      <div><h3>Read this morning</h3><ul>${issue.sources.consulted.map(h => `<li><span>${h.url ? `<a href="${href(h.url)}">${esc(h.source)}</a>` : esc(h.source)}</span>
+        <span class="n">${h.ok ? `${h.items} new` : '<span class="bad">failed</span>'}</span></li>`).join('')}</ul></div>
+    </div></section>` : '';
+
   const stanceChip = s => `<span class="chip ${s === 'other' || s === 'skeptic' ? 'lt' : ''}" style="--c:var(--${esc(s)})">${STANCE[s] || esc(s)}</span>`;
   const threads = issue.threads.map(t => `
     <article class="thread">
@@ -256,27 +323,30 @@ function render(issue) {
   $('main').innerHTML = `
   <div class="cols">
     <div>
-      <section id="read" class="read"><h2>The read</h2>${issue.the_read.map(p => `<p>${esc(p)}</p>`).join('')}</section>
+      <section id="read" class="read"><h2>The read</h2>${readHtml}</section>
       <section id="threads"><h2>What the valley is arguing about</h2>${threads}</section>
     </div>
-    <aside>${rail}</aside>
+    <aside>${rail}${tallyHtml}</aside>
   </div>
+  ${futureHtml}
   <section id="front"><h2>HN’s day: top ${hn.top_n} by points, AI in orange</h2><ol class="hn">${front}</ol></section>
   <section id="shipped"><h2>Shipped</h2>${list(issue.shipped, 'what', 'why', src)}</section>
   <section id="essays"><h2>The essays</h2>${list(issue.essays, 'title', 'gist', src)}</section>
   <section id="research"><h2>Research frontier</h2>${list(issue.research, 'title', 'gist')}</section>
   <section id="city"><h2>The city</h2>${list(issue.city, 'title', 'gist')}</section>
-  <section id="book" class="book"><h2>For the book</h2>${issue.for_the_book.length
+  ${benHtml !== null ? `<section id="book" class="ben"><h2>Who benefits disproportionately</h2>${benHtml}</section>` : `<section id="book" class="book"><h2>For the book</h2>${issue.for_the_book.length
       ? `<div class="items">${issue.for_the_book.map(b => `<div class="item"><h3>${b.tickers.map(t => `<span class="tick">${esc(t)}</span>`).join('')}${b.url ? `<a href="${href(b.url)}">${esc(b.theme)}</a>` : esc(b.theme)}</h3><p>${esc(b.note)}</p></div>`).join('')}</div>
          <p class="meta">Read-throughs from the day’s items, not recommendations.</p>`
-      : '<p class="meta">No public-market read-through today.</p>'}</section>
+      : '<p class="meta">No public-market read-through today.</p>'}</section>`}
   ${q ? `<section class="qotd"><p>“${esc(q.text)}”</p><div class="meta"><a href="${href(q.url)}">${esc(q.author)}</a> on Hacker News</div></section>` : ''}
+  ${srcHtml}
   <section id="archive"><h2>Archive</h2><ul class="archive">${INDEX.issues.map(r => `<li class="${r.date === issue.date ? 'cur' : ''}"><button data-date="${esc(r.date)}">
       <span class="meta">${esc(shortDate(r.date))}</span><span class="h">${esc(r.headline)}</span><span class="tt">${esc(r.temperature)}</span></button></li>`).join('')}</ul></section>
   <details><summary>How this is made</summary>
     <p>Every morning a script pulls Hacker News stories from the past 24 hours, the most-replied top-level comments on the eight biggest AI threads, new posts from the tracked Bay Area AI writers, Techmeme and TechCrunch AI headlines, the San Francisco Standard, and Hugging Face’s top daily papers. AI share is computed by a published keyword classifier over HN’s top ${hn.top_n} stories by points; “attention” weights each story by its points. Claude then writes the issue from that packet, and a validator rejects any link that is not in the collected data and any quote that is not a verbatim excerpt of the cited comment. The temperature is Claude’s judgment on a fixed rubric, anchored to these numbers.</p>
     <p class="meta">Collected ${esc(new Date(m.generated_at).toLocaleString('en-US',{timeZone:'America/Los_Angeles',dateStyle:'medium',timeStyle:'short'}))} PT. Feeds read since ${esc(new Date(m.feeds_since).toLocaleString('en-US',{timeZone:'America/Los_Angeles',dateStyle:'medium',timeStyle:'short'}))} PT.</p>
-    <ul>${health}</ul>
+    ${issue.sources ? '' : `<ul>${health}</ul>`}
+    <p>Each issue also carries a scenario of where today’s signals lead, with its assumptions and what would break it, and a list of companies positioned to benefit disproportionately, each tied to evidence in the day’s sources.</p>
   </details>`;
 }
 
