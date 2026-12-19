@@ -17,6 +17,8 @@ every factual handle in the issue is checked or overwritten from source data.
     item, and a consensus item must clear a supermajority bar that this file
     computes from per-comment labels, not one the draft asserts
   - every quote must be a verbatim excerpt of the cited HN comment
+  - "Now possible" use cases carry an honest status (deployed, demo, enabled),
+    and most of them must be things that actually happened
   - story titles, points, comment counts, authors and permalinks are filled
     from collected.json, never taken from the draft
 Any violation is a hard error (exit 1) with a list of what to fix.
@@ -34,7 +36,7 @@ import sys
 from .net import normalize_ws
 from .sources import FEEDS, HF_DAILY_PAPERS_URL
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 INDEX_KEEP = 730  # two years of compact index rows (~300 bytes each)
 
 # What counts as a development. Order is the page's section order.
@@ -46,6 +48,15 @@ AREAS = ("models", "research", "chips", "robotics", "agents", "science", "infras
 CONFIDENCE = ("likely", "plausible", "speculative")
 # Why a company captures more than its share of the value AI creates.
 MECHANISMS = ("scarce input", "toll road", "distribution", "operating leverage", "second-order demand", "regulatory moat")
+# "Now possible": real-life use cases, each labelled by how real it is.
+#   deployed - running in production for a named user, ideally with a measured outcome
+#   demo     - shown working by its builder or a hands-on tester, not yet in production
+#   enabled  - a capability that shipped makes this newly possible; nobody has shown it yet
+USE_STATUS = ("deployed", "demo", "enabled")
+USE_LABELS = {"deployed": "In production", "demo": "Demonstrated", "enabled": "Newly possible"}
+USE_DOMAINS = ("work", "code", "science", "health", "physical", "consumer", "creative", "security", "education")
+USE_MIN_SHOWN = 2    # deployed + demo: the section is mostly things that happened
+USE_MAX_ENABLED = 2  # and at most two extrapolations from a capability
 TICKER = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")  # MU, BRK.B, 2330.TW
 
 # Consensus bar. The comment sample is the most-replied top-level comments,
@@ -144,7 +155,8 @@ def _lookups(collected: dict) -> tuple[dict, dict, dict, dict[str, dict]]:
         body = f"{s['title']}\n{s.get('text', '')}"
         meta.setdefault(s["url"], {"title": s["title"], "source": s["domain"], "kind": "story", "text": body})
         # Self posts (Ask HN) have url == hn_url, so they end up as kind "hn".
-        meta[s["hn_url"]] = {"title": s["title"], "source": "Hacker News", "kind": "hn", "text": body}
+        meta[s["hn_url"]] = {"title": s["title"], "source": "Hacker News", "kind": "hn", "text": body,
+                             "builder_post": bool(s.get("text"))}
     for cm in comments.values():
         story = stories.get(cm["story_id"], {})
         meta[cm["url"]] = {"title": f"{cm['author']} on “{story.get('title', '')}”", "source": "Hacker News comment",
@@ -216,12 +228,15 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
             return False
         return True
 
-    def sources_for(srcs, where: str, lo: int = 1, hi: int = 3) -> list[str]:
-        """Allow-listed evidence urls; an HN discussion page alone is chatter, not evidence."""
+    def sources_for(srcs, where: str, lo: int = 1, hi: int = 3, builder_post_ok: bool = False) -> list[str]:
+        """Allow-listed evidence urls; an HN discussion page alone is chatter, not evidence.
+        With builder_post_ok (a demo use case), a Show/Ask HN self-post that has text
+        counts on its own: there the HN page is the builder's own account."""
         if not lo <= len(srcs) <= hi:
             problems.append(f"{where}: cite {lo}-{hi} sources (has {len(srcs)})")
         ok = [u for k, u in enumerate(srcs) if check_url(u, f"{where}.sources[{k}]")]
-        if ok and all(meta[u]["kind"] == "hn" for u in ok):
+        chatter = lambda u: meta[u]["kind"] == "hn" and not (builder_post_ok and meta[u].get("builder_post"))
+        if ok and all(chatter(u) for u in ok):
             problems.append(f"{where}: needs a primary or reported source, not only an HN discussion page")
         return ok
 
@@ -281,6 +296,47 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         ok_read = [u for k, u in enumerate(srcs) if check_url(u, f"the_read[{n}].sources[{k}]")]
         the_read.append({"text": para["text"].strip(), "refs": sorted({cite(u) for u in ok_read})})
         prose_checks.append((f"the_read[{n}]", para["text"], ok_read))
+
+    # Now possible: real-life use cases. A scene the reader can picture (who does
+    # what, what the AI does), before vs after, and an honest status.
+    use_cases = []
+    raw_uc = need("use_cases", list)
+    if not 3 <= len(raw_uc) <= 6:
+        problems.append(f"use_cases must have 3-6 entries (has {len(raw_uc)})")
+    for n, uc in enumerate(raw_uc):
+        where = f"use_cases[{n}]"
+        if not isinstance(uc, dict):
+            problems.append(f"{where}: must be an object")
+            continue
+        status, domain = uc.get("status"), uc.get("domain")
+        if status not in USE_STATUS:
+            problems.append(f"{where}: status {status!r} not in {USE_STATUS}")
+        if domain not in USE_DOMAINS:
+            problems.append(f"{where}: domain {domain!r} not in {USE_DOMAINS}")
+        row = {
+            "title": text(uc.get("title"), 10, 110, f"{where}.title"),
+            "status": status, "domain": domain,
+            "who": text(uc.get("who"), 2, 90, f"{where}.who"),
+            "capability": text(uc.get("capability"), 2, 140, f"{where}.capability"),
+            # The floor forces a scene, not a slogan: the person, the task, what the AI does, what comes back.
+            "scene": text(uc.get("scene"), 120, 700, f"{where}.scene"),
+            "before": text(uc.get("before"), 10, 260, f"{where}.before"),
+            "after": text(uc.get("after"), 10, 260, f"{where}.after"),
+            "caveat": text(uc.get("caveat"), 10, 300, f"{where}.caveat"),
+        }
+        ok_srcs = sources_for(uc.get("sources") or [], where, builder_post_ok=status == "demo")
+        row["figures"] = figures_for(uc.get("figures") or [], ok_srcs, where, 3)
+        row["sources"] = [{"url": u, "title": meta[u]["title"], "source": meta[u]["source"]} for u in ok_srcs]
+        row["refs"] = [cite(u) for u in ok_srcs]
+        prose_checks.append((where, "\n".join(row[k] for k in ("scene", "before", "after")), ok_srcs))
+        use_cases.append(row)
+    shown = sum(u["status"] in ("deployed", "demo") for u in use_cases)
+    if use_cases and shown < USE_MIN_SHOWN:
+        problems.append(f"use_cases: at least {USE_MIN_SHOWN} must be deployed or demo, things that happened (has {shown})")
+    if sum(u["status"] == "enabled" for u in use_cases) > USE_MAX_ENABLED:
+        problems.append(f"use_cases: at most {USE_MAX_ENABLED} may be enabled (newly possible, not yet shown)")
+    if use_cases and not any(u["status"] == "deployed" for u in use_cases):
+        warnings.append("no deployed use case today; fine if true, but check the labs' customer stories and the river")
 
     # Developments: ranked, typed, sourced facts. The heart of the issue.
     developments = []
@@ -504,7 +560,7 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
     # Prose numbers: figures are enforced above; numbers in running text are only
     # flagged, because some are legitimate background (a GPU's 24 GB) the sources
     # never state. Any checked figure value may be repeated in prose anywhere.
-    figure_numbers = {x for row in developments + frontier for g in row["figures"] for x in _numbers(g["value"])}
+    figure_numbers = {x for row in developments + frontier + use_cases for g in row["figures"] for x in _numbers(g["value"])}
     for where, prose, srcs in prose_checks:
         allowed = figure_numbers.union(*(_numbers(meta[u]["text"]) for u in srcs))
         loose = sorted({n for n in NUMBER.findall(prose) if _norm_num(n) not in allowed and not _is_free_prose_number(_norm_num(n))})
@@ -517,7 +573,8 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
     feed_urls.update({"hn": "https://news.ycombinator.com/", "hf": HF_DAILY_PAPERS_URL.replace("/api/", "/")})
     sources = {
         # `text` is only for checking figures; it stays out of the published issue.
-        "cited": [{"n": i, "url": u, **{k: v for k, v in meta[u].items() if k != "text"}} for i, u in enumerate(cited, start=1)],
+        "cited": [{"n": i, "url": u, **{k: v for k, v in meta[u].items() if k not in ("text", "builder_post")}}
+                  for i, u in enumerate(cited, start=1)],
         "consulted": [{**h, "url": feed_urls.get(h["id"], "")} for h in metrics["source_health"]],
     }
 
@@ -531,6 +588,7 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         "mood": mood,
         "temperature_rationale": rationale,
         "the_read": the_read,
+        "use_cases": use_cases,
         "frontier": frontier,
         "developments": developments,
         "consensus": consensus,
@@ -561,6 +619,14 @@ def to_markdown(issue: dict, artifact_url: str = "") -> str:
     L = [f"# {issue['headline']}", "", f"*{issue['date']} · temperature {issue['temperature']}/100 · {issue['mood']}*", "",
          issue["dek"], "", f"_{issue['temperature_rationale']}_", ""]
     L += ["## The read", ""] + [p["text"] + " " + refs(p["refs"]) + "\n" for p in issue["the_read"]]
+    if issue.get("use_cases"):
+        L += ["## Now possible", ""]
+        for u in issue["use_cases"]:
+            L += [f"### {u['title']} [{USE_LABELS[u['status']]} · {u['domain']}]", "", f"{u['who']} · {u['capability']}", "",
+                  u["scene"], "", f"Before: {u['before']}", "", f"After: {u['after']}", ""]
+            if u["figures"]:
+                L += ["; ".join(f"{g['label']}: {g['value']}" + (f" (= {g['derived']})" if g.get("derived") else "") for g in u["figures"]), ""]
+            L += [f"Caveat: {u['caveat']}", "", "Sources: " + ", ".join(f"[{x['source']}]({x['url']})" for x in u["sources"]), ""]
     if issue.get("frontier"):
         L += ["## Frontier, explained", ""]
         for fr in issue["frontier"]:
@@ -629,6 +695,7 @@ def index_entry(issue: dict) -> dict:
         "ai_share_count": m["hn"]["ai_share_count"],
         "ai_share_comments": m["hn"]["ai_share_comments"],
         "frontier": [fr["title"] for fr in issue.get("frontier") or []],
+        "use_cases": [u["title"] for u in issue.get("use_cases") or []],
         # Developments per kind: what kind of day it was, for the archive.
         "developments": {k: sum(1 for d in issue.get("developments") or [] if d["kind"] == k) for k in KINDS},
         # Ticker, or company name for private ones: feeds the "most-named" tally on the page.
@@ -676,7 +743,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"warning: {w}")
     counts = ", ".join(f"{k} {v}" for k, v in index_entry(issue)["developments"].items())
     print(f"ok: {issue_path} ({issue_path.stat().st_size // 1024} KB), index rows {len(new_index['issues'])}")
-    print(f"headline: {issue['headline']} | temp {issue['temperature']} | frontier {len(issue['frontier'])} | "
+    uses = {k: sum(u["status"] == k for u in issue["use_cases"]) for k in USE_STATUS}
+    print(f"headline: {issue['headline']} | temp {issue['temperature']} | use cases {uses} | frontier {len(issue['frontier'])} | "
           f"developments: {counts} | consensus {len(issue['consensus'])}")
     return 0
 

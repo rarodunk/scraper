@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SF Dispatch</title>
-<meta name="claude:search" content="A daily morning dispatch on AI acceleration from San Francisco, built from lab announcements, business news, Bay Area AI analysts, research papers, Hacker News and local city news. Each issue opens on a freeway billboard over the Golden Gate in fog with the day&#39;s headline and an acceleration temperature, then a sourced read, technical deep dives on the day&#39;s frontier developments (how it works, what is new, limits, what it unlocks), the day&#39;s developments ranked and sorted into business results, technology, customer outcomes and moats with their key figures, any overwhelming Hacker News consensus with its vote count, a postcard-from-the-future scenario with a dated timeline and indicators to watch, companies positioned to benefit disproportionately, a full source list and an archive. A research briefing and daily newsletter.">
+<meta name="claude:search" content="A daily morning dispatch on AI acceleration from San Francisco, built from lab announcements, business news, Bay Area AI analysts, research papers, Hacker News and local city news. Each issue opens on a freeway billboard over the Golden Gate in fog with the day&#39;s headline and an acceleration temperature, then a sourced read, real-life AI use cases labelled in production, demonstrated or newly possible with before-and-after outcomes, technical deep dives on the day&#39;s frontier developments (how it works, what is new, limits, what it unlocks), the day&#39;s developments ranked and sorted into business results, technology, customer outcomes and moats with their key figures, any overwhelming Hacker News consensus with its vote count, a postcard-from-the-future scenario with a dated timeline and indicators to watch, companies positioned to benefit disproportionately, a full source list and an archive. A research briefing and daily newsletter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
@@ -163,6 +163,25 @@ sup.ref a{color:var(--accent);text-decoration:none;font-weight:600;padding:0 1px
 .dir{display:inline-block;font-size:13px;font-weight:700;padding:1px 9px;border-radius:99px;border:1.5px solid currentColor;margin-bottom:6px}
 .dir.widening{color:var(--accent)}.dir.narrowing{color:var(--builder)}
 .none{color:var(--muted);font-size:15px;margin:0}
+/* now possible: real-life use cases */
+.ucs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:26px 30px}
+.uc{border-top:4px solid var(--ink);padding-top:10px}
+.uc .tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:6px}
+.uc .st{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:4px;padding:1px 7px;color:var(--bg)}
+.uc .st.deployed{background:var(--accent)}.uc .st.demo{background:var(--builder)}
+.uc .st.enabled{color:var(--muted);border:1.5px dashed var(--muted);padding:0 6px}
+.uc .dom{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.uc h3{margin:2px 0 6px}
+.uc .who{font-size:14px;font-weight:600;color:var(--muted);margin-bottom:8px}
+.uc .story{font-size:16.5px;margin:0 0 10px}
+.uc .cap::before{content:'·';margin:0 7px}
+.uc .ba{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:0 0 10px}
+.uc .ba div{background:var(--panel);border-radius:4px;padding:8px 10px;font-size:14.5px}
+.uc .ba span{display:block;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.uc .ba .after span{color:var(--accent)}
+.uc .cav{font-size:14px;color:var(--muted);margin:0 0 6px}
+.legend{font-size:14px;color:var(--muted);margin:-4px 0 16px;max-width:76ch}
+@media(max-width:560px){.uc .ba{grid-template-columns:minmax(0,1fr)}}
 /* frontier, explained */
 .fr{border-top:4px solid var(--accent);padding-top:12px;margin-bottom:30px}
 .fr .who{font-size:14px;font-weight:600;color:var(--muted)}
@@ -226,7 +245,7 @@ sup.ref a{color:var(--accent);text-decoration:none;font-weight:600;padding:0 1px
 </header>
 
 <nav class="scroll wrap" id="nav" aria-label="Sections">
-  <button data-go="read">The read</button><button data-go="frontier">Frontier</button><button data-go="business">Business</button><button data-go="tech">Technology</button>
+  <button data-go="read">The read</button><button data-go="now">Now possible</button><button data-go="frontier">Frontier</button><button data-go="business">Business</button><button data-go="tech">Technology</button>
   <button data-go="customer">Customers</button><button data-go="moat">Moats</button><button data-go="consensus">Consensus</button>
   <button data-go="threads">Arguments</button><button data-go="future">The future</button><button data-go="book">Who benefits</button>
   <button data-go="shipped">Shipped</button><button data-go="essays">Essays</button><button data-go="research">Research</button>
@@ -338,6 +357,22 @@ function render(issue) {
       return `<section id="${k}"><h2>${label}</h2>${rows.length ? `<div class="devs">${rows.map(devCard).join('')}</div>` : '<p class="none">Nothing cleared the bar today.</p>'}</section>`;
     }).join('') : '';
 
+  // Now possible (schema 5): real-life use cases. Status is the honesty label; finalize requires
+  // at least two that happened (deployed or demo) and at most two extrapolations (enabled).
+  const UC_STATUS = {deployed: 'In production', demo: 'Demonstrated', enabled: 'Newly possible'};
+  const ucHtml = issue.use_cases?.length ? `<section id="now"><h2>Now possible</h2>
+    <p class="legend">In production: running for a named user. Demonstrated: shown working by its builder or a hands-on tester. Newly possible: a capability that shipped makes it possible; nobody has shown it yet.</p>
+    <div class="ucs">${issue.use_cases.map(u => `<article class="uc">
+      <div class="tags"><span class="st ${esc(u.status)}">${esc(UC_STATUS[u.status] || u.status)}</span><span class="dom">${esc(u.domain)}</span></div>
+      <h3>${esc(u.title)}</h3>
+      <div class="who">${esc(u.who)}<span class="cap">${esc(u.capability)}</span></div>
+      <p class="story">${esc(u.scene)}</p>
+      <div class="ba"><div><span>Before</span>${esc(u.before)}</div><div class="after"><span>After</span>${esc(u.after)}</div></div>
+      ${u.figures.length ? `<div class="figs">${u.figures.map(g => `<div><span class="fv">${esc(g.value)}</span><span class="fl">${esc(g.label)}</span>${g.derived ? `<span class="fd">= ${esc(g.derived)}</span>` : ''}</div>`).join('')}</div>` : ''}
+      <p class="cav">${esc(u.caveat)}</p>
+      <div class="src meta">${u.sources.map((y, i) => `<a href="${href(y.url)}">${esc(y.source)}</a>${refs([u.refs[i]])}`).join(', ')}</div>
+    </article>`).join('')}</div></section>` : '';
+
   // Frontier, explained (schema 4): technical deep dives on the day's frontier developments.
   const FR_ROWS = [['what_happened', 'What happened'], ['how_it_works', 'How it works'], ['whats_new', 'What’s new'], ['limits', 'Limits'], ['unlocks', 'What it unlocks']];
   const frHtml = issue.frontier?.length ? `<section id="frontier"><h2>Frontier, explained</h2>${issue.frontier.map(x => `<article class="fr">
@@ -413,6 +448,7 @@ function render(issue) {
   <div class="cols">
     <div>
       <section id="read" class="read"><h2>The read</h2>${readHtml}</section>
+      ${ucHtml}
       ${frHtml}
       ${devHtml}
       ${threads ? `<section id="threads"><h2>What the valley is arguing about</h2>${threads}</section>` : ''}
@@ -438,7 +474,7 @@ function render(issue) {
     <p>Every morning a script pulls new announcements from the labs and chip makers, research and engineering posts (Google Research, Microsoft Research, Berkeley AI Research, Ahead of AI, IEEE Spectrum, The Robot Report), reported news from Techmeme, The Information and TechCrunch, posts from the tracked Bay Area AI analysts, Hugging Face’s top daily papers, the San Francisco Standard, and Hacker News stories from the past 24 hours with comment samples from the biggest AI threads. Claude writes the issue from that packet. Lab and research posts whose feeds carry no text are read from the post page itself. A validator then rejects any link that is not in the collected data, any number in a figure box that does not appear in the sources it cites (or follow from them by the arithmetic shown under it), and any use of an HN comment as evidence. Numbers in the prose are checked against the same sources but only flagged for review, so background facts such as a GPU’s memory can appear there uncited. HN opinion appears only as a consensus item, and only when at least 75% of seven or more substantive sampled comments agree, counted by code from per-comment labels. AI share is a published keyword classifier over HN’s top ${hn.top_n} stories, weighted by points. The temperature is Claude’s judgment on a fixed rubric.</p>
     <p class="meta">Collected ${esc(new Date(m.generated_at).toLocaleString('en-US',{timeZone:'America/Los_Angeles',dateStyle:'medium',timeStyle:'short'}))} PT. Feeds read since ${esc(new Date(m.feeds_since).toLocaleString('en-US',{timeZone:'America/Los_Angeles',dateStyle:'medium',timeStyle:'short'}))} PT.</p>
     ${issue.sources ? '' : `<ul>${health}</ul>`}
-    <p>Each issue also explains the day’s frontier developments technically, carries a scenario of where today’s signals lead with its assumptions, a dated timeline, indicators to watch and what would break it, and a list of companies positioned to benefit disproportionately, each tied to evidence in the day’s sources.</p>
+    <p>Each issue also shows what AI is doing in real life that day, each use case labelled in production, demonstrated or newly possible, explains the day’s frontier developments technically, carries a scenario of where today’s signals lead with its assumptions, a dated timeline, indicators to watch and what would break it, and a list of companies positioned to benefit disproportionately, each tied to evidence in the day’s sources.</p>
   </details>`;
 }
 

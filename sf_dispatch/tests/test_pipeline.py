@@ -201,6 +201,30 @@ DRAFT = {
          "figures": [{"label": "ARR per customer", "value": "~$3.7M", "derived": "4.47B / 1,200"}],
          "so_what": "Big contracts are sticky.", "sources": ["https://blog.example/p"]},
     ],
+    "use_cases": [
+        {"title": "Acme's enterprise customers run their back office on its agents", "status": "deployed", "domain": "work",
+         "who": "Acme's enterprise customers", "capability": "Acme agents",
+         "scene": "A finance team hands month-end reconciliation to Acme's agent: it pulls the ledger, matches every "
+                  "payment to an invoice and leaves only the exceptions for a person to clear before lunch.",
+         "before": "Reconciliation took the team most of the first week of the month.",
+         "after": "Acme now serves 1,200 enterprise customers on this, up 3x.",
+         "figures": [{"label": "Enterprise customers", "value": "1,200"}, {"label": "Growth", "value": "3x"}],
+         "caveat": "Vendor-reported; no customer-side time savings are published.", "sources": ["https://blog.example/p"]},
+        {"title": "A developer runs a 95B model on one gaming card at home", "status": "demo", "domain": "code",
+         "who": "A Show HN builder", "capability": "Expert streaming from host RAM",
+         "scene": "On a single consumer card, the builder streams expert weights from host RAM as the router picks them "
+                  "and gets interactive speed from a model that would not fit in VRAM, with no cloud bill.",
+         "before": "A model this size needed a multi-GPU workstation or an API.",
+         "after": "107.9 tok/s on one card.", "figures": [{"label": "Decode speed", "value": "107.9 tok/s"}],
+         "caveat": "One builder's benchmark on short prompts.", "sources": ["https://x.com/1"]},
+        {"title": "Private coding assistants that never leave the laptop", "status": "enabled", "domain": "code",
+         "who": "Any team with an unreleased codebase", "capability": "Local open-weight inference",
+         "scene": "A team keeps its coding model on the machine under the desk, so the unreleased product's code never "
+                  "touches a third-party API while the assistant still answers at interactive speed.",
+         "before": "Teams with strict data rules could not use hosted assistants.",
+         "after": "The same assistance runs on hardware they own.",
+         "caveat": "Nobody in today's sources has shown this at team scale yet.", "sources": ["https://x.com/1"]},
+    ],
     "frontier": [{
         "title": "Streaming experts from host RAM makes 95B usable on one consumer GPU", "area": "models",
         "org": "Example Labs", "ticker": None,
@@ -248,7 +272,11 @@ class Finalize(unittest.TestCase):
 
     def test_valid_draft_is_enriched_from_data(self):
         issue, _ = build_issue(copy.deepcopy(DRAFT), COLLECTED, METRICS)
-        self.assertEqual(issue["schema"], 4)
+        self.assertEqual(issue["schema"], 5)
+        uc = issue["use_cases"]
+        self.assertEqual([u["status"] for u in uc], ["deployed", "demo", "enabled"])
+        self.assertEqual(uc[0]["sources"][0]["source"], "Blog")
+        self.assertNotIn("builder_post", str(issue["sources"]["cited"]))
         fr = issue["frontier"][0]
         self.assertEqual((fr["area"], fr["sources"][0]["source"], fr["figures"][0]["value"]), ("models", "x.com", "107.9 tok/s"))
         self.assertEqual(issue["future"]["timeline"][2]["confidence"], "speculative")
@@ -354,6 +382,32 @@ class Finalize(unittest.TestCase):
         d["the_read"][0]["text"] = "In 2026, 3 labs saw ~$3.7M per customer and 107.9 tok/s locally, and 61% agreed."
         _, w = build_issue(d, COLLECTED, METRICS)
         self.assertIn("the_read[0]: prose numbers not in its cited sources: 61. ", " ".join(w))
+
+    def test_use_cases_must_be_mostly_real(self):
+        def all_enabled(d):
+            for u in d["use_cases"]:
+                u["status"] = "enabled"
+        p = self._problems(all_enabled)
+        self.assertIn("at least 2 must be deployed or demo", p)
+        self.assertIn("at most 2 may be enabled", p)
+        p = self._problems(lambda d: d["use_cases"][0].update(status="rumoured", domain="vibes", scene="AI helps."))
+        self.assertIn("status 'rumoured' not in", p)
+        self.assertIn("domain 'vibes' not in", p)
+        self.assertIn("use_cases[0].scene must be 120-700 chars", p)
+        p = self._problems(lambda d: d.__setitem__("use_cases", d["use_cases"][:2]))
+        self.assertIn("use_cases must have 3-6 entries", p)
+
+    def test_show_hn_post_backs_a_demo_but_nothing_else(self):
+        # Story 1's HN page carries the builder's post text: enough for a demo, not for a development.
+        hn = "https://news.ycombinator.com/item?id=1"
+        d = copy.deepcopy(DRAFT)
+        d["use_cases"][1]["sources"] = [hn]
+        issue, _ = build_issue(d, COLLECTED, METRICS)
+        self.assertEqual(issue["use_cases"][1]["sources"][0]["source"], "Hacker News")
+        p = self._problems(lambda d: d["use_cases"][0].update(status="deployed", sources=[hn], figures=[]))
+        self.assertIn("use_cases[0]: needs a primary or reported source", p)
+        p = self._problems(lambda d: d["developments"][1].__setitem__("sources", [hn]))
+        self.assertIn("developments[1]: needs a primary or reported source", p)
 
     def test_hn_story_text_backs_figures_but_only_its_own(self):
         p = self._problems(lambda d: d["developments"][1].__setitem__("sources", ["https://x.com/2"]))

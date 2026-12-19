@@ -208,9 +208,9 @@ def render_brief(c: dict, m: dict) -> str:
                 w(i["excerpt"])
             w("")
 
-    feed_group("labs", "Labs and chip makers (primary announcements)")
+    feed_group("labs", "Labs and chip makers (primary announcements; their customer stories are use-case leads)")
     feed_group("frontier", "Frontier research and engineering (how it works, what is newly possible)")
-    feed_group("river", "The river (reported news: business results, deals, launches)")
+    feed_group("river", "The river (reported news: business results, deals, launches, deployments)")
     feed_group("writers", "Writers and analysts (Bay Area / AI frontier)")
 
     w(f"## Research: Hugging Face daily papers (top {len(c['papers'])} by upvotes; full abstracts up to 2,000 chars)")
@@ -231,7 +231,7 @@ def render_brief(c: dict, m: dict) -> str:
     # Show/Ask HN bodies on AI stories: the builder's own account of how the thing works.
     posts = [s for s in hn["stories"] if s["ai_buckets"] and s.get("text") and s["points"] >= 20][:12]
     if posts:
-        w("## HN: what the builders wrote (Show/Ask HN post text on AI stories)")
+        w("## HN: what the builders wrote (Show/Ask HN post text on AI stories; demos for Now possible)")
         for s in posts:
             w(f"### {s['title']}  ({s['points']} pts) id={s['id']} url={s['url']}")
             w(s["text"])

@@ -1,7 +1,7 @@
 # SF Dispatch
 
-A daily morning briefing on AI acceleration from San Francisco: technical
-deep dives on the frontier, the day's business results, technology
+A daily morning briefing on AI acceleration from San Francisco: what AI is
+doing in real life that day, technical deep dives on the frontier, the day's business results, technology
 developments, customer outcomes and moat shifts, a dated vision of where it leads,
 with sources and figures checked against the collected data. Built from lab
 and chip-maker announcements, research and engineering blogs (Google
@@ -48,6 +48,10 @@ the post page itself (`article_chars` in `sources.py`, `article_text` in
 
 ## Sections
 
+- Now possible: 3-6 real-life use cases, each a scene (who does what, what
+  the AI does), before vs after, figures and a caveat, labelled in production,
+  demonstrated or newly possible. Finalize requires at least two that
+  happened and at most two extrapolations from a new capability.
 - Frontier, explained: 1-3 technical deep dives (what happened, how it works,
   what's new against the prior state of the art, limits, what it unlocks),
   with figures and sources.

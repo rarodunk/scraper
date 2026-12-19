@@ -75,6 +75,12 @@ The reader runs a public-equities portfolio and wants to live, every morning,
 inside the AI acceleration as it looks from San Francisco. What they care
 about, in order:
 
+0. What AI is actually doing in real life: specific people and companies
+   using a specific capability on a real task, and what changed. When a new
+   capability lands (continuous-screen computer use, a duplex voice model, a
+   humanoid on a line), they want to see what someone does with it on a
+   Monday, not only the benchmark. This is the Now possible section and the
+   part of the issue that makes the future feel close.
 1. Business results: revenue, ARR, growth rates, margins, customer counts,
    usage, capex, pricing, big contracts. Numbers a company reported or a
    credible outlet reported about it.
@@ -119,6 +125,19 @@ for effect. Natural cadence, present tense, one point per paragraph.
   "temperature_rationale": "1-2 sentences citing the developments that set it",
   "the_read": [                         // 2-4 paragraphs: what today's developments add up to
     {"text": "one paragraph", "sources": ["url", "url"]}   // 1-5 urls backing THIS paragraph; no HN comments
+  ],
+  "use_cases": [                        // 3-6, most striking first; see "Now possible"
+    {"title": "10-110 chars: who does what with AI, concretely",
+     "status": "deployed",              // deployed | demo | enabled  (>= 2 deployed or demo; <= 2 enabled)
+     "domain": "work",                  // work | code | science | health | physical | consumer | creative | security | education
+     "who": "Qodo's code-review customers",            // 2-90 chars: the person, team or company doing it
+     "capability": "GPT-5.x in Codex code review",     // 2-140 chars: what makes it work
+     "scene": "120-700 chars, present tense: the task as it plays out, what the person does, what the AI does, what comes back",
+     "before": "how this was done before, 10-260 chars",
+     "after": "what changed, 10-260 chars, with the number when there is one",
+     "figures": [{"label": "Review speed", "value": "1.5x"}],   // 0-3, same rules as developments
+     "caveat": "10-300 chars: vendor-reported, one customer, demo only, not yet shown, ...",
+     "sources": ["url"]}                // 1-3; a demo may cite only a Show HN self-post
   ],
   "frontier": [                         // 1-3 technical deep dives; see "Frontier, explained"
     {"title": "10-110 chars",
@@ -244,6 +263,41 @@ clears the bar, leave it empty; the page says so.
 how durable it is. Be explicit when evidence comes from an interested party
 (a vendor's own threat statistics, a company's self-reported metric).
 
+### Now possible
+
+3-6 real-life use cases, the most striking first. Each is one specific
+person, team or company doing one specific task with AI, written as a scene
+the reader can picture: who they are, what they ask for, what the system
+does on its own, what comes back and how long it takes. Then `before` (how
+the task was done until recently) and `after` (what changed, with the
+number when the source gives one). A good one makes the reader think "that
+is possible now?".
+
+Status is the honesty label, and finalize checks the mix:
+- `deployed`: running for a named user, ideally with a measured outcome. The
+  labs' customer stories (OpenAI, Google), The Robot Report's deployments,
+  and reported news in the river are the main sources. Vendor customer
+  stories are marketing: keep them when they carry a concrete number or task,
+  and say "vendor-reported" in the caveat.
+- `demo`: shown working by its builder or a hands-on tester, not yet in
+  production. Show HN posts (the HN page is enough when the post has text),
+  Simon Willison's experiments, Latent Space's and the writers' hands-on
+  tests, papers with a real-world evaluation.
+- `enabled`: a capability that shipped in this brief makes a specific task
+  newly possible, and nobody in the brief has shown it yet. This is how a
+  launch like continuous-screen computer use becomes concrete: describe one
+  task it now makes possible, using only what the launch post says the
+  capability does (input types, latency, tools, price), and say in the
+  caveat that it is an extrapolation. At most 2, and at least 2 of the
+  section must be deployed or demo.
+
+Prefer variety across `domain` (work, code, science, health, physical,
+consumer, creative, security, education) over five coding tools. Skip
+use cases whose only content is "uses AI to improve efficiency": no scene,
+no entry. A use case and a development may share a source; the use case
+tells what someone does with it, the development what it means for the
+company.
+
 ### Frontier, explained
 
 One to three deep dives on the day's most important frontier developments,
@@ -290,7 +344,8 @@ looks like if today's signals compound. The reader wants to feel the future,
 so the first paragraph is a concrete scene in present tense (a morning in
 SoMa, a startup's standup, a commute, a hospital, a lab, a factory floor),
 specific enough to picture, with the technology in the background the way
-phones are now. The second paragraph is the technology: what the systems in
+phones are now. Build it from today's Now possible items carried forward:
+the deployed ones at scale, the demos in production, the enabled ones routine. The second paragraph is the technology: what the systems in
 that scene can do and roughly how (model scale, autonomy, cost, hardware),
 extrapolated from today's frontier items. The third is the economics: what
 got cheap, what got scarce, who captures the value and who doesn't, which
@@ -390,8 +445,8 @@ On a version conflict, re-read and retry once.
 
 ## 8. Final message
 
-End with a short message: the headline, `temperature/100 · mood`, the frontier
-deep dives by title, the top three developments in one line each (with their
+End with a short message: the headline, `temperature/100 · mood`, the Now
+possible use cases by title with their status, the frontier deep dives by title, the top three developments in one line each (with their
 figures), the Postcard horizon and its most speculative milestone, whether
 any consensus item made it, and the artifact link. If publishing failed, say so
 in one line and paste the full contents of `out/publish/dispatch.md` instead,
