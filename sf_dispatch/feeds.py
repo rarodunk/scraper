@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import datetime as dt
 import email.utils
+import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 
 from .classify import classify
-from .net import clip, fetch_bytes, fetch_json, strip_html
-from .sources import HF_DAILY_PAPERS_URL, HF_MAX_PAPERS, HF_SUMMARY_MAX_CHARS, FeedSource
+from .net import FetchError, article_text, clip, fetch_bytes, fetch_json, strip_html
+from .sources import ARTICLE_THIN_CHARS, HF_DAILY_PAPERS_URL, HF_MAX_PAPERS, HF_SUMMARY_MAX_CHARS, FeedSource
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 CONTENT = "{http://purl.org/rss/1.0/modules/content/}"
@@ -27,6 +29,7 @@ class FeedItem:
     author: str
     excerpt: str
     ai_buckets: list[str] = field(default_factory=list)
+    excerpt_from: str = "feed"  # "feed" or "article" (fetched from the post page; see sources.article_chars)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -107,9 +110,28 @@ def _mk(src: FeedSource, title: str, link: str, when: dt.datetime | None, author
     )
 
 
+def _fill_from_article(item: FeedItem, max_chars: int) -> None:
+    """Replace a thin feed excerpt with the post's own prose. A failed or empty
+    fetch leaves the feed excerpt in place: one bad page never fails the source."""
+    try:
+        body = article_text(fetch_bytes(item.url, timeout=20.0, retries=1).decode("utf-8", "replace"), max_chars)
+    except (FetchError, ValueError):
+        return
+    if len(body) > len(item.excerpt):
+        item.excerpt = body
+        item.excerpt_from = "article"
+        item.ai_buckets = classify(item.title, item.url, body)
+
+
 def collect_feed(src: FeedSource, since: dt.datetime) -> list[FeedItem]:
-    """Items published after `since`, newest first, capped at src.max_items."""
-    items = parse_feed(fetch_bytes(src.url), src)
+    """Items published after `since`, newest first, capped at src.max_items.
+    For thin feeds (src.article_chars > 0) the kept items get their post body."""
+    try:
+        items = parse_feed(fetch_bytes(src.url), src)
+    except ET.ParseError:
+        # Seen on DeepMind: an occasional non-XML response that is fine on refetch.
+        time.sleep(2)
+        items = parse_feed(fetch_bytes(src.url), src)
     fresh = [i for i in items if dt.datetime.fromisoformat(i.published) > since]
     fresh.sort(key=lambda i: i.published, reverse=True)
     # Some publishers (SF Standard) re-post the same story under a new URL; keep the newest.
@@ -120,7 +142,12 @@ def collect_feed(src: FeedSource, since: dt.datetime) -> list[FeedItem]:
         if key not in seen:
             seen.add(key)
             unique.append(i)
-    return unique[: src.max_items]
+    kept = unique[: src.max_items]
+    thin = [i for i in kept if src.article_chars and len(i.excerpt) < ARTICLE_THIN_CHARS]
+    if thin:
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            list(ex.map(lambda i: _fill_from_article(i, src.article_chars), thin))
+    return kept
 
 
 def collect_hf_papers() -> list[dict]:

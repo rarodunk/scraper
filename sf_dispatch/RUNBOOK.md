@@ -60,7 +60,8 @@ from the labs and chip makers, frontier research and engineering posts
 Robot Report), the reported-news river (Techmeme, The Information,
 TechCrunch AI), the writers and analysts, Hugging Face's top 12 papers with
 their abstracts, HN's top 30 stories (a discovery list), the text of
-Show/Ask HN posts on AI stories (the builder's own technical account), HN
+Show/Ask HN posts on AI stories (the builder's own technical account; a
+Show HN that only links to a repo has no text), HN
 comment samples (for consensus detection only), SF local news, and source
 health. Only
 allowed hosts are reachable, so do not try to open the linked articles. Work
@@ -185,12 +186,24 @@ Rules that finalize enforces:
 - Every number in a figure's `value` must appear in the text the brief holds
   for the cited sources: title plus excerpt for feed items, abstract for
   papers, and for HN stories only the title plus any Show/Ask HN post text.
+  Lab and research posts whose feeds are near-empty (OpenAI, DeepMind,
+  Google, Google Research, the HF blog) carry the first ~2,500 chars of the
+  post itself, marked `post text` in the brief; those numbers are checkable.
   A figure from a linked article the brief does not quote cannot be
   checked: cite a feed item or paper that states it, or leave it out. Write
   figures as the source states them. If you compute something, put the
   arithmetic in `derived` (e.g. "141 / 13", "4.47B / 1,200"); finalize
   evaluates it and rejects a `value` it does not match within rounding, so
-  carry units (K, M, B, T) on both sides.
+  carry units (K, M, B, T) on both sides. Every operand must be in the
+  sources except the unit conversions 4, 12, 52, 365 and 100, so "850M * 4"
+  annualises quarterly interest.
+- Numbers in prose (`the_read`, development headlines and `so_what`, the
+  frontier text) are checked against that entry's cited sources too, but
+  only as a warning: finalize prints `prose numbers not in its cited
+  sources`. Small counts, years and any figure value are exempt. For each
+  flagged number, keep it only if it is background you are certain of (a
+  GPU's VRAM, a well-known spec) and the sentence reads as background;
+  otherwise cite a source that states it, or cut it.
 - A consensus item needs every sampled comment of its thread labelled
   (15 are sampled), at least 7 substantive (agree or disagree), and at least
   75% agree.
@@ -253,8 +266,11 @@ development; that overlap is expected.
 - `unlocks` connects to the vision: what product, cost curve or research
   direction this opens if it holds.
 
-Papers in the brief come with abstracts; use them for mechanism. Show HN
-post text is often the most detailed technical source of the day.
+Where to find mechanism: the lab and research posts marked `post text`
+(the primary source; cite it over a newsletter's summary of it), paper
+abstracts, and Show HN post text when the post has any. When the brief holds
+no mechanism for an item, say what is undisclosed rather than filling the
+gap from memory.
 
 ### Consensus
 
@@ -361,12 +377,16 @@ Use the built-in `Artifact` tool's equivalents if the MCP tools below are absent
    - `{"as": "index.json", "path": "<abs>/out/publish/index.json"}`
    - `{"as": "issues/<date>.json", "path": "<abs>/out/publish/issues/<date>.json"}`
 
-Never edit `index.html` from the daily run. The built-in `Artifact` tool may
-refuse a publish that omits the page (it requires the page file). In that
-case read the live `index.html` from the artifact, send that file unchanged
-alongside the two JSON files, and confirm afterwards that its sha256 is the
-same as before. Never send the repo's copy or an edited one. On a version
-conflict, re-read and retry once.
+Never edit `index.html` from the daily run. The built-in `Artifact` tool
+has no `get_artifact`, `base_version` or `shared_live`: it tracks the live
+version itself, and it refuses a republish until this session has viewed
+the artifact. Reading `index.json` by path in step 2 does not count, so
+read the artifact by its link (no `paths`) once before publishing. It may
+also refuse a publish that omits the page (it requires the page file). In
+that case read the live `index.html` from the artifact by path, send that
+file unchanged alongside the two JSON files, and confirm afterwards that its
+sha256 is the same as before. Never send the repo's copy or an edited one.
+On a version conflict, re-read and retry once.
 
 ## 8. Final message
 

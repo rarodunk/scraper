@@ -201,7 +201,9 @@ def render_brief(c: dict, m: dict) -> str:
         for i in items:
             tag = f" [{','.join(i['ai_buckets'])}]" if i["ai_buckets"] else ""
             w(f"### {i['source_name']}: {i['title']}{tag}")
-            w(f"{_pt_time(i['published'])} | {i['author']} | {i['url']}")
+            # "post text" = fetched from the post page because the feed carried almost nothing.
+            via = " | post text" if i.get("excerpt_from") == "article" else ""
+            w(f"{_pt_time(i['published'])} | {i['author']} | {i['url']}{via}")
             if i["excerpt"]:
                 w(i["excerpt"])
             w("")
@@ -211,7 +213,7 @@ def render_brief(c: dict, m: dict) -> str:
     feed_group("river", "The river (reported news: business results, deals, launches)")
     feed_group("writers", "Writers and analysts (Bay Area / AI frontier)")
 
-    w(f"## Research: Hugging Face daily papers (top {len(c['papers'])} by upvotes; abstracts clipped)")
+    w(f"## Research: Hugging Face daily papers (top {len(c['papers'])} by upvotes; full abstracts up to 2,000 chars)")
     for p in c["papers"]:
         org = f", {p['organization']}" if p.get("organization") else ""
         w(f"- [{p['upvotes']} upvotes{org}] {p['title']}: {p['url']}")

@@ -15,6 +15,13 @@ the custom domain, not the substack subdomain.
   city     - local SF news; "what it feels like on the ground"
 `max_items` caps items per run so one prolific feed can't flood the brief.
 `max_chars` caps the text excerpt we hand to the synthesizer per item.
+`article_chars` > 0 marks a feed whose RSS carries little or no body (OpenAI,
+DeepMind, Google and the HF blog ship a one-line dek or nothing; Google
+Research ships only a category label). For those, when an item's feed text is
+shorter than ARTICLE_THIN_CHARS, the collector fetches the post page itself
+(same host, so no new allowlist entry) and keeps that many chars of its prose.
+These are the primary sources for frontier items, so their body is where the
+mechanism and the numbers are.
 """
 
 from __future__ import annotations
@@ -31,23 +38,30 @@ class FeedSource:
     who: str  # one line of context for the synthesizer
     max_items: int = 6
     max_chars: int = 1200
+    article_chars: int = 0  # >0: fetch the post page when the feed text is thin (see module doc)
 
+
+# Article fetch for thin feeds. 2,500 chars is roughly the first six to eight
+# paragraphs of a lab post: the claim, the method and the headline numbers, before
+# the acknowledgements. Up to 21 items/day across the five feeds, ~50 KB of brief.
+ARTICLE_THIN_CHARS = 400
+ARTICLE_CHARS = 2500
 
 FEEDS: list[FeedSource] = [
     # --- labs: primary sources for releases, benchmarks and the numbers companies choose to disclose
     FeedSource("openai", "OpenAI News", "https://openai.com/news/rss.xml",
-               "labs", "OpenAI's own announcements: models, products, usage and revenue disclosures", max_items=6, max_chars=600),
+               "labs", "OpenAI's own announcements: models, products, usage and revenue disclosures", max_items=6, max_chars=600, article_chars=ARTICLE_CHARS),
     FeedSource("deepmind", "Google DeepMind", "https://deepmind.google/blog/rss.xml",
-               "labs", "DeepMind research and model releases (Gemini, science results)", max_items=4, max_chars=600),
+               "labs", "DeepMind research and model releases (Gemini, science results)", max_items=4, max_chars=600, article_chars=ARTICLE_CHARS),
     FeedSource("google_ai", "Google AI blog", "https://blog.google/technology/ai/rss/",
-               "labs", "Google's AI product launches and adoption figures", max_items=5, max_chars=500),
+               "labs", "Google's AI product launches and adoption figures", max_items=5, max_chars=500, article_chars=ARTICLE_CHARS),
     FeedSource("nvidia_news", "NVIDIA Newsroom", "https://nvidianews.nvidia.com/releases.xml",
                "labs", "NVIDIA press releases: earnings, platforms, partnerships", max_items=5, max_chars=600),
     FeedSource("hf_blog", "Hugging Face blog", "https://huggingface.co/blog/feed.xml",
-               "labs", "Open-model releases and tooling from the open-weights hub", max_items=4, max_chars=500),
+               "labs", "Open-model releases and tooling from the open-weights hub", max_items=4, max_chars=500, article_chars=ARTICLE_CHARS),
     # --- frontier: research and engineering detail, robotics; where the technical depth comes from
     FeedSource("google_research", "Google Research", "https://research.google/blog/rss/",
-               "frontier", "Google Research blog: methods, results, numbers", max_items=4, max_chars=700),
+               "frontier", "Google Research blog: methods, results, numbers", max_items=4, max_chars=700, article_chars=ARTICLE_CHARS),
     FeedSource("msr", "Microsoft Research", "https://www.microsoft.com/en-us/research/feed/",
                "frontier", "Microsoft Research blog: models, systems, science", max_items=4, max_chars=600),
     FeedSource("bair", "Berkeley AI Research", "https://bair.berkeley.edu/blog/feed.xml",
@@ -104,7 +118,7 @@ FEEDS: list[FeedSource] = [
 # Hugging Face daily papers: the research layer. Separate because it's a JSON API.
 HF_DAILY_PAPERS_URL = "https://huggingface.co/api/daily_papers"
 HF_MAX_PAPERS = 12
-HF_SUMMARY_MAX_CHARS = 900  # enough of the abstract to reach the method and the headline result
+HF_SUMMARY_MAX_CHARS = 2000  # the whole abstract for nearly all papers: method AND results
 
 # Hacker News via the Algolia API (one host covers search and full comment trees).
 HN_SEARCH_URL = "https://hn.algolia.com/api/v1/search"

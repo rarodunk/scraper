@@ -104,3 +104,69 @@ def normalize_ws(text: str) -> str:
     text = text.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
     text = text.replace("…", "").replace("...", "")
     return re.sub(r"\s+", " ", text).strip().lower()
+
+
+class _ArticleParas(HTMLParser):
+    """Text of each <p> and <li> on a web page, and whether it sat inside <article>/<main>.
+    Lab posts often put their results in bullet lists, so <li> counts as a paragraph;
+    a <p> nested in an <li> is folded into the list item's text.
+
+    Paragraphs inside nav/header/footer/aside/form are dropped: on lab sites
+    those hold menus ("Research Products Business ...") and cookie notices."""
+
+    CHROME = {"nav", "header", "footer", "aside", "form", "button"}
+    VOID = {"br", "img", "meta", "link", "input", "hr", "source", "wbr", "col", "area", "base", "embed", "track"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.stack: list[str] = []
+        self.buf: list[str] | None = None  # collecting text of the current block
+        self.depth = 0  # stack depth of the tag that opened `buf`
+        self.paras: list[tuple[bool, str]] = []  # (inside article/main, text)
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.VOID:
+            return
+        self.stack.append(tag)
+        if tag in ("p", "li") and self.buf is None:
+            self.buf, self.depth = [], len(self.stack)
+
+    def handle_endtag(self, tag):
+        if tag not in self.stack:  # stray close tag; real-world HTML has plenty
+            return
+        while self.stack:  # pop to the matching open tag, closing anything left unclosed
+            closing_block = self.buf is not None and len(self.stack) == self.depth
+            t = self.stack.pop()
+            if closing_block:
+                text = " ".join("".join(self.buf).split())
+                if not any(x in self.CHROME for x in self.stack):
+                    self.paras.append((any(x in ("article", "main") for x in self.stack), text))
+                self.buf = None
+            if t == tag:
+                break
+
+    def handle_data(self, data):
+        if self.buf is not None and not any(x in ("script", "style") for x in self.stack):
+            self.buf.append(data)
+
+
+# OpenAI marks outbound links with a word joiner plus a screen-reader label.
+_LINK_LABEL = re.compile(r"\u2060?\(opens in a new window\)|\u2060")
+
+
+def article_text(raw_html: str, max_chars: int) -> str:
+    """The prose of a blog post: its paragraphs and list items, preferring those inside
+    <article>/<main> when the page has them, clipped to `max_chars`.
+    A paragraph must be >= 80 chars and carry sentence punctuation; that drops
+    bylines, dates, share buttons and menu text without per-site rules."""
+    p = _ArticleParas()
+    try:
+        p.feed(raw_html)
+    except Exception:  # HTMLParser can choke on badly broken markup; take what it got
+        pass
+    paras = p.paras
+    if any(in_main for in_main, _ in paras):
+        paras = [x for x in paras if x[0]]
+    prose = [_LINK_LABEL.sub("", t) for _, t in paras]
+    prose = [t for t in prose if len(t) >= 80 and any(c in t for c in ".;:?")]
+    return clip("\n".join(prose), max_chars)

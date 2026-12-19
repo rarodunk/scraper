@@ -7,11 +7,13 @@ import copy
 import datetime as dt
 import unittest
 
+from sf_dispatch import feeds
 from sf_dispatch.classify import classify
 from sf_dispatch.collect import feed_window_start, history_deltas
 from sf_dispatch.feeds import parse_feed
 from sf_dispatch.finalize import DraftError, build_issue, update_index
 from sf_dispatch.hn import compute_hn_metrics
+from sf_dispatch.net import article_text
 from sf_dispatch.sources import FeedSource
 
 UTC = dt.timezone.utc
@@ -63,6 +65,49 @@ class Feeds(unittest.TestCase):
         (i,) = parse_feed(ATOM, SRC)
         self.assertEqual(i.published, "2026-12-18T21:31:00+00:00")
         self.assertEqual(i.url, "https://example.com/c")
+
+    def test_thin_feed_items_get_the_post_body(self):
+        # A lab feed with a one-line dek: the kept item is filled from its page.
+        src = FeedSource("t", "Test", "https://example.com/feed", "labs", "test", max_items=5, max_chars=50, article_chars=120)
+        page = ("<article><p>" + "The method streams expert weights from host memory over PCIe as the router picks them. " * 3
+                + "</p></article>").encode()
+        orig = feeds.fetch_bytes
+        feeds.fetch_bytes = lambda url, **kw: ATOM if url == src.url else page
+        try:
+            (i,) = feeds.collect_feed(src, dt.datetime(2026, 12, 18, tzinfo=UTC))
+        finally:
+            feeds.fetch_bytes = orig
+        self.assertEqual(i.excerpt_from, "article")
+        self.assertTrue(i.excerpt.startswith("The method streams") and len(i.excerpt) <= 121)
+
+    def test_failed_article_fetch_keeps_feed_text(self):
+        src = FeedSource("t", "Test", "https://example.com/feed", "labs", "test", article_chars=500)
+
+        def fetch(url, **kw):
+            if url == src.url:
+                return ATOM
+            raise feeds.FetchError("HTTP 403")
+        orig = feeds.fetch_bytes
+        feeds.fetch_bytes = fetch
+        try:
+            (i,) = feeds.collect_feed(src, dt.datetime(2026, 12, 18, tzinfo=UTC))
+        finally:
+            feeds.fetch_bytes = orig
+        self.assertEqual((i.excerpt, i.excerpt_from), ("Hello", "feed"))
+
+
+class Article(unittest.TestCase):
+    def test_keeps_article_prose_and_lists_drops_chrome(self):
+        html = ('<nav><p>Research. Products. Business. Developers. Company. Foundation. Log in to try it, then explore.</p></nav>'
+                '<p>Outside the article: a sidebar teaser that is long enough to pass the length floor easily.</p>'
+                '<article><p>We trained the model on 7,227 hours of human and robot video\u2060(opens in a new window), mapping hands and grippers to keypoints.</p>'
+                '<ul><li><p>Result one: the policy completes 98% of the parts-sequencing task inside a live plant.</p></li>'
+                '<li>Result two is plain list text without a nested paragraph, long enough to keep, with a period.</li></ul>'
+                '<p>Posted December 19, 2026</p></article>')
+        out = article_text(html, 2000).split("\n")
+        self.assertEqual(len(out), 3)  # nav, sidebar and the dateline are gone
+        self.assertEqual(out[0], "We trained the model on 7,227 hours of human and robot video, mapping hands and grippers to keypoints.")
+        self.assertTrue(out[1].startswith("Result one") and out[2].startswith("Result two"))
 
 
 class Windows(unittest.TestCase):
@@ -287,6 +332,28 @@ class Finalize(unittest.TestCase):
         self.assertIn("derived evaluates to 3.725e+06", p)
         p = self._problems(lambda d: d["developments"][2]["figures"][0].__setitem__("derived", "4.47B / 1,200 + open('x')"))
         self.assertIn("derived must be arithmetic", p)
+
+    def test_derived_may_use_unit_constants_but_no_other_unsourced_number(self):
+        def use(expr, value):
+            return lambda d: d["developments"][2]["figures"][0].update(value=value, derived=expr)
+        d = copy.deepcopy(DRAFT)
+        use("4.47B / 12", "~$373M")(d)  # monthly from annual: 12 needs no source
+        issue, _ = build_issue(d, COLLECTED, METRICS)
+        self.assertEqual(issue["developments"][2]["figures"][0]["derived"], "4.47B / 12")
+        p = self._problems(use("4.47B / 7", "~$639M"))
+        self.assertIn("['7'] not found", p)
+
+    def test_prose_numbers_are_flagged_not_rejected(self):
+        # The fixture's frontier prose says 95B and a 24GB card; its source says neither.
+        _, w = build_issue(copy.deepcopy(DRAFT), COLLECTED, METRICS)
+        flagged = [x for x in w if "prose numbers" in x]
+        self.assertEqual(len(flagged), 1)
+        self.assertTrue(flagged[0].startswith("frontier[0]: prose numbers not in its cited sources: 24, 95."))
+        # Figure values may be repeated anywhere; small counts and years are free; the rest is flagged.
+        d = copy.deepcopy(DRAFT)
+        d["the_read"][0]["text"] = "In 2026, 3 labs saw ~$3.7M per customer and 107.9 tok/s locally, and 61% agreed."
+        _, w = build_issue(d, COLLECTED, METRICS)
+        self.assertIn("the_read[0]: prose numbers not in its cited sources: 61. ", " ".join(w))
 
     def test_hn_story_text_backs_figures_but_only_its_own(self):
         p = self._problems(lambda d: d["developments"][1].__setitem__("sources", ["https://x.com/2"]))

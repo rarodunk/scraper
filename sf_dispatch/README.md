@@ -26,6 +26,11 @@ Schedule: a Claude Code cloud scheduled task, daily at 4:44am Pacific, in the
 The page (`site/index.html`) is static and fetches `index.json` and the
 selected `issues/<date>.json`; the daily run never touches it.
 
+Feeds whose RSS carries almost no body (OpenAI, DeepMind, Google AI, Google
+Research, the HF blog) get the first ~2,500 chars of each post fetched from
+the post page itself (`article_chars` in `sources.py`, `article_text` in
+`net.py`), so the primary source holds the mechanism and the numbers.
+
 ## What is measured
 
 - AI share of HN attention: of the top 30 stories by points created in the
@@ -66,8 +71,11 @@ selected `issues/<date>.json`; the daily run never touches it.
 Every link must appear in `collected.json`, and HN comment links are
 rejected everywhere except inside a consensus item. Every number in a
 development's figures must appear in the text held for its cited sources,
-or be shown as arithmetic (`derived`) on numbers that do; finalize
-evaluates that arithmetic and rejects a value it does not produce. Consensus counts
+or be shown as arithmetic (`derived`) on numbers that do (plus the unit
+conversions 4, 12, 52, 365 and 100); finalize evaluates that arithmetic and
+rejects a value it does not produce. Numbers in prose are checked against the
+same sources but only reported as warnings, since some are background facts
+the sources never state. Consensus counts
 are computed from per-comment labels, never asserted. Every quote must be a
 contiguous verbatim excerpt of the cited comment; every paragraph of the
 read cites 1-5 sources and every beneficiary 1-3 evidence links; titles,

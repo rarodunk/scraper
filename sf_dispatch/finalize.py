@@ -61,6 +61,19 @@ NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 QTY = re.compile(r"(\d+(?:[.,]\d+)*)(?:\s*(bn|[kKmMbBtT])(?![A-Za-z]))?")
 SCALE = {"": 1.0, "k": 1e3, "m": 1e6, "b": 1e9, "bn": 1e9, "t": 1e12}
 DERIVED_TOLERANCE = 0.025  # relative; covers rounding a result to 2-3 significant figures
+# Unit conversions a `derived` expression may use without a source: quarters,
+# months, weeks and days per year, and percent. "850M * 4" annualises quarterly
+# interest; nothing else gets in unsourced.
+DERIVED_CONSTANTS = {"4", "12", "52", "365", "100"}
+# Prose numbers that need no source: small counts ("three labs" written "3",
+# "Gemini 4", "Q3") and calendar years. Everything else in the_read, developments
+# and frontier text is checked against that entry's cited sources (a warning).
+def _is_free_prose_number(n: str) -> bool:
+    try:
+        f = float(n)
+    except ValueError:
+        return True
+    return f.is_integer() and (f < 10 or 1900 <= f <= 2100)
 
 
 class DraftError(Exception):
@@ -177,6 +190,8 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
     warnings: list[str] = []
     stories, comments, feed_by_url, meta = _lookups(collected)
     cited: list[str] = []  # every URL the issue links to, in order of first use -> Sources section
+    # (where, prose, cited urls) for the prose-number check at the end of build_issue.
+    prose_checks: list[tuple[str, str, list[str]]] = []
 
     def cite(u: str) -> int:
         if u not in cited:
@@ -222,7 +237,7 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
             label = text(fg.get("label"), 1, 40, f"{where}.figures[{k}].label")
             value = text(fg.get("value"), 1, 24, f"{where}.figures[{k}].value")
             derived = str(fg.get("derived") or "").strip()
-            missing = sorted(_numbers(derived or value) - src_numbers)
+            missing = sorted(_numbers(derived or value) - src_numbers - (DERIVED_CONSTANTS if derived else set()))
             if missing and ok_srcs:
                 problems.append(
                     f"{where}.figures[{k}]: {missing} not found in the cited sources' text; state figures as the "
@@ -263,8 +278,9 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         srcs = para.get("sources") or []
         if not 1 <= len(srcs) <= 5:
             problems.append(f"the_read[{n}]: cite 1-5 sources (has {len(srcs)})")
-        refs = [cite(u) for k, u in enumerate(srcs) if check_url(u, f"the_read[{n}].sources[{k}]")]
-        the_read.append({"text": para["text"].strip(), "refs": sorted(set(refs))})
+        ok_read = [u for k, u in enumerate(srcs) if check_url(u, f"the_read[{n}].sources[{k}]")]
+        the_read.append({"text": para["text"].strip(), "refs": sorted({cite(u) for u in ok_read})})
+        prose_checks.append((f"the_read[{n}]", para["text"], ok_read))
 
     # Developments: ranked, typed, sourced facts. The heart of the issue.
     developments = []
@@ -286,6 +302,7 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
             problems.append(f"{where}: a moat development needs direction in {MOAT_DIRECTIONS}")
         ok_srcs = sources_for(dv.get("sources") or [], where)
         figures = figures_for(dv.get("figures") or [], ok_srcs, where, 3)
+        prose_checks.append((where, f"{dev_headline}\n{so_what}", ok_srcs))
         developments.append({
             "rank": n + 1, "kind": kind, "company": str(dv.get("company") or "").strip(), "ticker": ticker,
             "headline": dev_headline, "figures": figures, "so_what": so_what,
@@ -319,6 +336,7 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         }
         ok_srcs = sources_for(fr.get("sources") or [], where)
         row["figures"] = figures_for(fr.get("figures") or [], ok_srcs, where, 4)
+        prose_checks.append((where, "\n".join(row[k] for k in ("what_happened", "how_it_works", "whats_new", "limits", "unlocks")), ok_srcs))
         row["sources"] = [{"url": u, "title": meta[u]["title"], "source": meta[u]["source"]} for u in ok_srcs]
         row["refs"] = [cite(u) for u in ok_srcs]
         frontier.append(row)
@@ -482,6 +500,17 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         warnings.append("no business-result development today; fine if true, but check the labs and river sections")
     if not beneficiaries:
         warnings.append("no beneficiaries named")
+
+    # Prose numbers: figures are enforced above; numbers in running text are only
+    # flagged, because some are legitimate background (a GPU's 24 GB) the sources
+    # never state. Any checked figure value may be repeated in prose anywhere.
+    figure_numbers = {x for row in developments + frontier for g in row["figures"] for x in _numbers(g["value"])}
+    for where, prose, srcs in prose_checks:
+        allowed = figure_numbers.union(*(_numbers(meta[u]["text"]) for u in srcs))
+        loose = sorted({n for n in NUMBER.findall(prose) if _norm_num(n) not in allowed and not _is_free_prose_number(_norm_num(n))})
+        if loose:
+            warnings.append(f"{where}: prose numbers not in its cited sources: {', '.join(loose)}. "
+                            "Keep a number only if it is background you are sure of; otherwise cite it or cut it")
 
     # Sources: everything cited (numbered, titles from data) + everything read this morning.
     feed_urls = {f.id: f.url for f in FEEDS}
