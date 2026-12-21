@@ -11,8 +11,7 @@ the custom domain, not the substack subdomain.
   frontier - research labs and technical writers; "how it works" and what is newly possible
   river    - reported news (Techmeme, The Information, TechCrunch AI); "what happened",
              including business results: revenue, ARR, customers, capex, deals
-  writers  - Bay Area / AI-frontier analysts and essayists; "what it means", moats included
-  city     - local SF news; "what it feels like on the ground"
+  writers  - AI-frontier analysts and essayists; "what it means", moats included
 `max_items` caps items per run so one prolific feed can't flood the brief.
 `max_chars` caps the text excerpt we hand to the synthesizer per item.
 `article_chars` > 0 marks a feed whose RSS carries little or no body (OpenAI,
@@ -34,7 +33,7 @@ class FeedSource:
     id: str
     name: str
     url: str
-    group: str  # labs | frontier | river | writers | city
+    group: str  # labs | frontier | river | writers
     who: str  # one line of context for the synthesizer
     max_items: int = 6
     max_chars: int = 1200
@@ -98,8 +97,6 @@ FEEDS: list[FeedSource] = [
                "writers", "Dylan Patel; compute, datacenters, chip supply chain economics", max_items=4),
     FeedSource("noahpinion", "Noahpinion", "https://www.noahpinion.blog/feed",
                "writers", "Noah Smith, SF; economics of AI, techno-optimism, geopolitics", max_items=4),
-    FeedSource("piratewires", "Pirate Wires", "https://piratewires.substack.com/feed",
-               "writers", "Mike Solana's SF tech-culture and politics outlet; the founder-class mood", max_items=5),
     FeedSource("importai", "Import AI", "https://importai.substack.com/feed",
                "writers", "Jack Clark (Anthropic co-founder); weekly research roundup with sci-fi vignettes", max_items=2),
     FeedSource("zvi", "Don't Worry About the Vase", "https://thezvi.substack.com/feed",
@@ -113,9 +110,6 @@ FEEDS: list[FeedSource] = [
                "river", "Scoops on private-company revenue, ARR, customers and deals (paywalled; headline + teaser)", max_items=10, max_chars=500),
     FeedSource("techcrunch_ai", "TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/",
                "river", "AI funding rounds, launches and deployments", max_items=10, max_chars=300, article_chars=1500),
-    # --- city --------------------------------------------------------------
-    FeedSource("sfstandard", "The San Francisco Standard", "https://sfstandard.com/feed/",
-               "city", "SF local news; Waymos, AI billboards, housing, parties, the street-level city", max_items=15, max_chars=300),
 ]
 
 # Hugging Face daily papers: the research layer. Separate because it's a JSON API.

@@ -1,14 +1,15 @@
 # SF Dispatch
 
-A daily morning briefing on AI acceleration from San Francisco: what AI is
-doing in real life that day, technical deep dives on the frontier, the day's business results, technology
-developments, customer outcomes and moat shifts, a dated vision of where it leads,
-with sources and figures checked against the collected data. Built from lab
-and chip-maker announcements, research and engineering blogs (Google
-Research, Microsoft Research, BAIR, Ahead of AI, IEEE Spectrum, The Robot
-Report), reported news (Techmeme, The Information,
-TechCrunch AI), Bay Area AI analysts, Hugging Face papers, Hacker
-News and SF local news, and published as a private claude.ai page with an archive.
+A daily morning investor read on bleeding-edge AI: technical deep dives on
+the frontier with what each does to cost, demand, share or margins, an evals
+board, early research signals, what AI is doing in real life that day, the
+day's business results, technology developments, customer outcomes and moat
+shifts, and a dated vision of where it leads, with sources and figures
+checked against the collected data. Built from lab and chip-maker
+announcements, research and engineering blogs (Google Research, Microsoft
+Research, BAIR, Ahead of AI, IEEE Spectrum, The Robot Report), reported news
+(Techmeme, The Information, TechCrunch AI), AI analysts, Hugging Face papers
+and Hacker News, and published as a private claude.ai page with an archive.
 
 Live page: https://claude.ai/artifact/6kAH6PMv2YfiHaWyTFYamR
 Schedule: a Claude Code cloud scheduled task, daily at 4:44am Pacific. It wakes
@@ -54,13 +55,17 @@ the post page itself (`article_chars` in `sources.py`, `article_text` in
   the AI does), before vs after, figures and a caveat, labelled in production,
   demonstrated or newly possible. Finalize requires at least two that
   happened and at most two extrapolations from a new capability.
-- Frontier, explained: 1-3 technical deep dives (what happened, how it works,
-  what's new against the prior state of the art, limits, what it unlocks),
-  with figures and sources.
+- Frontier, explained: 1-4 technical deep dives (what happened, how it works,
+  what's new against the prior state of the art, limits, what it unlocks, the
+  investor read, and companies it helps or hurts), with figures and sources.
+- Evals board: the day's benchmark results against the prior best, every
+  score checked against its source.
+- Research signals: 0-6 early papers with the result, what it does to the
+  economics if it holds, and the caveat.
 - Developments: 3-12 ranked items, each typed business, tech, customer or
   moat (moats carry a widening/narrowing direction), with up to three figures
   and the sources they came from. HN comments are never evidence.
-- The future, from here: a 1-3 year scenario for life in SF (scene,
+- The future, from here: a 1-3 year scenario (scene,
   technology, economics), built from the day's signals, with its assumptions,
   linked signals, what would break it, a 3-5 step timeline with confidence
   levels, and 2-4 indicators to watch with thresholds.

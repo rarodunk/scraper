@@ -9,7 +9,7 @@ Writes:
     out/metrics.json    hard numbers + deltas vs prior issues + source health
     out/brief.md        compact reading packet for the synthesizer (~20-30k tokens), ordered
                         labs -> frontier -> river -> writers -> papers -> HN stories ->
-                        HN post text -> HN comments -> city
+                        HN post text -> HN comments
 
 `--index` is the archive index from the live artifact. It supplies the previous
 run time (so feeds are read from where the last issue stopped, with no gaps or
@@ -211,7 +211,7 @@ def render_brief(c: dict, m: dict) -> str:
     feed_group("labs", "Labs and chip makers (primary announcements; their customer stories are use-case leads)")
     feed_group("frontier", "Frontier research and engineering (how it works, what is newly possible)")
     feed_group("river", "The river (reported news: business results, deals, launches, deployments)")
-    feed_group("writers", "Writers and analysts (Bay Area / AI frontier)")
+    feed_group("writers", "Writers and analysts (AI frontier)")
 
     w(f"## Research: Hugging Face daily papers (top {len(c['papers'])} by upvotes; full abstracts up to 2,000 chars)")
     for p in c["papers"]:
@@ -255,7 +255,6 @@ def render_brief(c: dict, m: dict) -> str:
             w(f"- **c{cm['id']}** by {cm['author']} ({cm['replies']} replies): {cm['text']}")
         w("")
 
-    feed_group("city", "The city (SF local)")
 
     quiet = [h["source"] for h in m["source_health"] if h["ok"] and h["items"] == 0]
     broken = [f"{h['source']} ({h.get('error', '')})" for h in m["source_health"] if not h["ok"]]

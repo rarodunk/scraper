@@ -258,6 +258,10 @@ DRAFT = {
         "whats_new": "Prior local runs of this class needed two or more cards or heavy quantization.",
         "limits": "Throughput depends on PCIe bandwidth and expert locality; batch serving is unproven.",
         "unlocks": "Frontier-adjacent models on hardware a solo developer already owns.",
+        "investor_read": "If host-RAM streaming holds up at useful speeds, mid-tier inference moves off rented GPUs and "
+                         "API pricing for that tier loses its floor; memory vendors gain, API margins thin.",
+        "exposure": [{"company": "Micron", "ticker": "MU", "effect": "tailwind", "why": "System RAM becomes part of inference."},
+                     {"company": "Example Labs", "ticker": None, "effect": "headwind", "why": "Mid-tier API pricing."}],
         "figures": [{"label": "Decode speed", "value": "107.9 tok/s"}],
         "sources": ["https://x.com/1"],
     }],
@@ -269,7 +273,12 @@ DRAFT = {
         "quote": {"comment_id": "c13", "text": "the 3090 box paid for itself in two months"},
     }],
     "essays": [{"title": "Post", "gist": "Gist.", "url": "https://blog.example/p"}],
-    "research": [], "city": [],
+    "evals": [{"model": "Chonk 95B", "lab": "Example Labs", "ticker": None, "benchmark": "Decode speed, one consumer GPU",
+               "score": "107.9 tok/s", "standing": "first_result", "sources": ["https://x.com/1"]}],
+    "research": [{"title": "Streaming experts from host RAM", "url": "https://x.com/1",
+                  "result": "Streams expert weights from host RAM as the router selects them and reaches 107.9 tok/s on one card.",
+                  "signal": "If it generalises, serving cost for mid-tier models falls toward the price of system RAM.",
+                  "caveat": "One builder's numbers on short prompts."}],
     "beneficiaries": [{"company": "Micron", "ticker": "MU", "mechanism": "scarce input", "why": "HBM is the bottleneck.",
                        "what_breaks_it": "HBM oversupply.", "evidence": ["https://blog.example/p"]},
                       {"company": "Example Labs", "ticker": None, "mechanism": "distribution", "why": "Private.",
@@ -295,7 +304,10 @@ class Finalize(unittest.TestCase):
 
     def test_valid_draft_is_enriched_from_data(self):
         issue, _ = build_issue(copy.deepcopy(DRAFT), COLLECTED, METRICS)
-        self.assertEqual(issue["schema"], 5)
+        self.assertEqual(issue["schema"], 6)
+        self.assertNotIn("city", issue)
+        self.assertEqual([x["effect"] for x in issue["frontier"][0]["exposure"]], ["tailwind", "headwind"])
+        self.assertEqual((issue["evals"][0]["score"], issue["evals"][0]["standing"]), ("107.9 tok/s", "first_result"))
         uc = issue["use_cases"]
         self.assertEqual([u["status"] for u in uc], ["deployed", "demo", "enabled"])
         self.assertEqual(uc[0]["sources"][0]["source"], "Blog")
@@ -458,7 +470,30 @@ class Finalize(unittest.TestCase):
         self.assertIn("frontier[0].how_it_works must be 160-1000 chars", p)
         self.assertIn("area 'vibes'", p)
         self.assertIn("frontier[0]: needs a primary or reported source", p)
-        self.assertIn("frontier must have 1-3", self._problems(lambda d: d.__setitem__("frontier", [])))
+        self.assertIn("frontier must have 1-4", self._problems(lambda d: d.__setitem__("frontier", [])))
+
+    def test_investor_read_and_exposure(self):
+        p = self._problems(lambda d: d["frontier"][0].update(investor_read="Good for Nvidia."))
+        self.assertIn("frontier[0].investor_read must be 60-500 chars", p)
+        p = self._problems(lambda d: d["frontier"][0]["exposure"][0].update(effect="bullish", ticker="mu"))
+        self.assertIn("effect 'bullish' not in", p)
+        self.assertIn("exposure[0]: ticker must be an uppercase symbol", p)
+
+    def test_evals_scores_must_trace_and_name_a_prior(self):
+        p = self._problems(lambda d: d["evals"][0].update(score="120 tok/s"))
+        self.assertIn("evals[0].figures[0]: ['120'] not found", p)
+        p = self._problems(lambda d: d["evals"][0].update(standing="new_best"))
+        self.assertIn("needs prior_best", p)
+        p = self._problems(lambda d: d["evals"][0].update(standing="new_best", prior_best="90 tok/s"))
+        self.assertIn("evals[0].figures[1]: ['90'] not found", p)
+
+    def test_research_signals_carry_result_signal_and_caveat(self):
+        p = self._problems(lambda d: d["research"][0].pop("caveat"))
+        self.assertIn("research[0]: missing caveat", p)
+        d = copy.deepcopy(DRAFT)
+        d["research"][0]["signal"] = "If it generalises, serving cost for this tier falls by 73% within a year."
+        _, w = build_issue(d, COLLECTED, METRICS)
+        self.assertIn("research[0]: prose numbers not in its cited sources: 73.", " ".join(w))
 
     def test_future_needs_timeline_and_watch(self):
         def m(d):

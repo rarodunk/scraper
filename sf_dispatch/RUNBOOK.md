@@ -62,41 +62,44 @@ TechCrunch AI), the writers and analysts, Hugging Face's top 12 papers with
 their abstracts, HN's top 30 stories (a discovery list), the text of
 Show/Ask HN posts on AI stories (the builder's own technical account; a
 Show HN that only links to a repo has no text), HN
-comment samples (for consensus detection only), SF local news, and source
-health. Only
-allowed hosts are reachable, so do not try to open the linked articles. Work
+comment samples (for consensus detection only), and source health. If the
+brief says this run replaces today's earlier issue, write the full issue
+again from this brief; finalize replaces the old one. Only allowed hosts are reachable, so do not try to open the linked articles. Work
 from the brief.
 
 ## 5. Write `out/issue.draft.json`
 
 ### Who it's for and what matters
 
-The reader runs a public-equities portfolio and wants to live, every morning,
-inside the AI acceleration as it looks from San Francisco. What they care
-about, in order:
+The reader runs a public-equities portfolio and wants an investor's read on
+AI at the bleeding edge: to know what people inside Anthropic, OpenAI and
+Google DeepMind are talking about this morning, understand how it works,
+and see what it does to costs, demand, market share and margins before the
+market has priced it. They have no interest in San Francisco as a city, its
+politics or its culture. What they care about, in order:
 
-0. What AI is actually doing in real life: specific people and companies
-   using a specific capability on a real task, and what changed. When a new
-   capability lands (continuous-screen computer use, a duplex voice model, a
-   humanoid on a line), they want to see what someone does with it on a
-   Monday, not only the benchmark. This is the Now possible section and the
-   part of the issue that makes the future feel close.
-1. Business results: revenue, ARR, growth rates, margins, customer counts,
+1. The bleeding edge: results from the last day or two that are not yet
+   consensus. New model capabilities, training and inference methods, eval
+   results that move the state of the art, papers that change a cost curve,
+   compute and chip advances, and what each lab is gating, pricing or
+   releasing. Prefer the primary source (lab post, paper, repo) to a recap.
+   Something every newsletter covered last week is context, not a lead.
+2. What it means for the money. Every frontier item ends in an investor
+   read: which cost falls, which demand rises, whose share or margin moves,
+   and through which mechanism, with the companies on each side.
+3. Business results: revenue, ARR, growth rates, margins, customer counts,
    usage, capex, pricing, big contracts. Numbers a company reported or a
    credible outlet reported about it.
-2. The frontier, in technical detail: model and chip releases, benchmark
-   jumps, cost per token, capability firsts, robotics and science results,
-   papers that change what is possible. They want to understand how it
-   works (architecture, training recipe, data, hardware, inference trick),
-   not just that it shipped.
-3. Customer outcomes strong enough to make you sit up: retention, expansion,
-   measured productivity, adoption curves, a named customer doing something
-   remarkable with the product. Vendor marketing without a number does not count.
-4. Moats: evidence that a company's advantage is widening or narrowing
+4. What AI is actually doing in real life: specific people and companies
+   using a specific capability on a real task, and what changed. When a
+   capability lands, they want to see what someone does with it on a Monday,
+   not only the benchmark. This is the Now possible section.
+5. Moats: evidence that a company's advantage is widening or narrowing
    (switching costs, data or distribution advantages, scale economics,
-   regulation, an open-weights release that erodes a closed lead).
-
-5. Vision: where this goes. A concrete picture of the next few years, the
+   regulation, an open-weights release that erodes a closed lead), and
+   customer outcomes with numbers. Vendor marketing without a number does
+   not count.
+6. Vision: where this goes. A concrete picture of the next few years, the
    milestones on the way with honest confidence, and the indicators that
    would confirm or kill it.
 
@@ -106,8 +109,9 @@ place only when a thread reaches an overwhelming consensus for stated
 reasons (see Consensus below). A controversy is worth covering only through
 its business or technical consequence, with that consequence sourced.
 
-Write as a sharp SF local who works in AI, filing a morning note to a
-friend fluent in tech and finance: names, numbers, mechanisms. Wry is fine;
+Write as someone who works on a frontier lab's research side and files a
+morning note to an investor who is fluent in both the technology and the
+numbers: names, mechanisms, eval caveats, and what it does to the P&L. Wry is fine;
 hype is not. Writing rules: no rhetorical flourishes ("It's not X, it's Y",
 "Here's the thing", "The best part?"), no staccato fragments for drama, no
 clichéd openers, no buzzwords, no exclamation marks, no emoji, no em-dashes
@@ -118,7 +122,7 @@ for effect. Natural cadence, present tense, one point per paragraph.
 ```jsonc
 {
   "date": "YYYY-MM-DD",                 // must equal the brief's date
-  "headline": "8-90 chars",             // the day's most important development, not the loudest argument
+  "headline": "8-90 chars",             // the day's most important frontier or business development, not the loudest argument
   "dek": "one sentence, <= 240 chars",
   "temperature": 0-100,                 // see rubric
   "mood": "1-5 words",                  // the day's theme, e.g. "Inference gets cheap", "Revenue catches up"
@@ -139,7 +143,7 @@ for effect. Natural cadence, present tense, one point per paragraph.
      "caveat": "10-300 chars: vendor-reported, one customer, demo only, not yet shown, ...",
      "sources": ["url"]}                // 1-3; a demo may cite only a Show HN self-post
   ],
-  "frontier": [                         // 1-3 technical deep dives; see "Frontier, explained"
+  "frontier": [                         // 1-4 technical deep dives, usually 3; see "Frontier, explained"
     {"title": "10-110 chars",
      "area": "models",                  // models | research | chips | robotics | agents | science | infrastructure
      "org": "Mistral", "ticker": null,  // both optional
@@ -148,14 +152,27 @@ for effect. Natural cadence, present tense, one point per paragraph.
      "whats_new": "the delta vs the prior state of the art, with a number when the sources give one",
      "limits": "what is unproven, narrow, expensive or benchmark-specific",
      "unlocks": "what becomes possible next if it holds",
+     "investor_read": "60-500 chars: which cost, demand, share or margin moves, for whom, through what mechanism",
+     "exposure": [                      // 0-5 companies this helps or hurts
+       {"company": "Micron", "ticker": "MU", "effect": "tailwind", "why": "5-140 chars"}   // tailwind | headwind; ticker null if private
+     ],
      "figures": [{"label": "Decode speed", "value": "107.9 tok/s"}],   // 0-4, same rules as developments
      "sources": ["url"]}                // 1-3; at least one primary or reported source
+  ],
+  "evals": [                            // 0-10 benchmark results that landed today; see "Evals board"
+    {"model": "GPT-6.2 Cyber", "lab": "OpenAI", "ticker": null,
+     "benchmark": "ExploitBench Plus",
+     "score": "82.7%",                  // <= 24 chars; must appear in the sources
+     "prior_best": "63.5%", "prior_holder": "Gemini Titanium",   // required unless standing is first_result
+     "standing": "new_best",            // new_best | matches | trails | first_result
+     "note": "optional, <= 200 chars: harness, cost, vendor-reported, ...",
+     "sources": ["url"]}                // 1-3
   ],
   "developments": [                     // 3-12, ranked most important first; see "Developments"
     {"kind": "business",                // business | tech | customer | moat
      "company": "Alibaba", "ticker": "BABA",    // both optional; ticker null if private or not applicable
      "headline": "Alibaba's AI ARR passes ~$4.47B, three months ahead of its target",   // 10-140 chars, factual
-     "figures": [                       // 0-3; the numbers a PM would write down
+     "figures": [                       // 0-3; the numbers a PM would write down (label <= 40 chars, value <= 24)
        {"label": "AI ARR", "value": "~$4.47B"},
        {"label": "Claims vs 2025 avg", "value": "10.8x", "derived": "141 / 13"}   // arithmetic on sourced numbers
      ],
@@ -171,8 +188,10 @@ for effect. Natural cadence, present tense, one point per paragraph.
      "quote": {"comment_id": "c50961543", "text": "verbatim excerpt, <= 320 chars, from an agree comment"}}
   ],
   "essays":  [{"title": "...", "gist": "1-2 sentences", "url": "..."}],   // 0-6 analyst/writer posts worth reading
-  "research":[{"title": "...", "gist": "2-3 sentences: what they did, the result, why it matters", "url": "..."}],   // 0-6 HF papers
-  "city":    [{"title": "...", "gist": "one line", "url": "..."}],        // 0-4 SF Standard items
+  "research":[{"title": "...", "url": "...",                              // 0-6 papers or lab posts; see "Research signals"
+               "result": "40-500 chars: what they did and the measured result",
+               "signal": "30-350 chars: what it does to cost, capability or competitive position if it holds",
+               "caveat": "10-220 chars: why it might not"}],
   "future": {                           // see "The future, from here"
     "horizon": "Late 2028",
     "vision": ["scene", "technology", "economics"],            // 2-4 paragraphs
@@ -303,11 +322,13 @@ company.
 
 ### Frontier, explained
 
-One to three deep dives on the day's most important frontier developments,
-written for a reader who wants to understand the machine, not just the
-headline. Choose by significance to the frontier (a capability first, a step
-change in cost or speed, a new training or inference method, a robotics or
-science result), not by attention. A deep dive may expand a `tech`
+One to four deep dives, usually three, on the most bleeding-edge
+developments of the day, written for a reader who wants to understand the
+machine and then its economics. Choose by significance to the frontier (a
+capability first, a step change in cost or speed, a new training or
+inference method, a robotics or science result) and by how early it is, not
+by attention. A paper few people have read yet with a real cost implication
+beats a product launch everyone has covered. A deep dive may expand a `tech`
 development; that overlap is expected.
 
 - `how_it_works` is the heart: the mechanism in concrete terms. Name the
@@ -319,15 +340,48 @@ development; that overlap is expected.
 - `whats_new` is the delta against the previous state of the art, with the
   comparison point named.
 - `limits` is the skeptic's paragraph: benchmark-specific, cherry-picked,
-  expensive, unreplicated, closed, or untested outside the lab.
+  expensive, unreplicated, closed, or untested outside the lab. Say how the
+  eval was run when the source says (harness, contamination risk, whether
+  the comparison matched compute), and say when it does not.
 - `unlocks` connects to the vision: what product, cost curve or research
   direction this opens if it holds.
+
+- `investor_read` translates the mechanism into money: which cost line
+  falls and by roughly how much, which input gets scarcer, whose pricing
+  power or share changes, and how soon it could show up in reported
+  numbers. Name the mechanism, not a mood ("bullish for chips" says
+  nothing). If the effect is second-order or years out, say so.
+- `exposure` names companies on both sides, headwinds as well as tailwinds,
+  each with the reason. Prefer listed companies with tickers. No price
+  targets, valuation calls or buy/sell language.
 
 Where to find mechanism: the lab and research posts marked `post text`
 (the primary source; cite it over a newsletter's summary of it), paper
 abstracts, and Show HN post text when the post has any. When the brief holds
 no mechanism for an item, say what is undisclosed rather than filling the
 gap from memory.
+
+### Evals board
+
+The benchmark results that landed today, so the reader can see who moved
+the state of the art, on what, and by how much. Only results the sources
+state with a number; finalize checks every score and prior best against
+the cited text. `standing`: `new_best` beats the prior best the sources
+report, `matches` ties it, `trails` is a notable result behind the best
+(an open model closing on a closed one), `first_result` has no comparable
+prior. Capability, cost per task and speed benchmarks all count. Put the
+harness, the cost, or "vendor-reported" in `note`. Leave it empty on a day
+with no results rather than padding it with old scores.
+
+### Research signals
+
+Three to six papers or lab posts chosen for what they would do to costs,
+capabilities or competitive position if they hold, not for upvotes.
+`result` is what they did and the measured result. `signal` is the
+investor's sentence: the cost curve, bottleneck or advantage it would
+move. `caveat` is the reason it might not (scale, benchmark, replication,
+compute). Skip papers whose signal you cannot state in one concrete
+sentence.
 
 ### Consensus
 
@@ -342,11 +396,11 @@ quote the comment that carries the best argument.
 
 ### The future, from here
 
-A postcard from 1-3 years out: what living and working in San Francisco
-looks like if today's signals compound. The reader wants to feel the future,
-so the first paragraph is a concrete scene in present tense (a morning in
-SoMa, a startup's standup, a commute, a hospital, a lab, a factory floor),
-specific enough to picture, with the technology in the background the way
+A postcard from 1-3 years out: what working with these systems looks like
+if today's signals compound. The reader wants to feel the future, so the
+first paragraph is a concrete scene in present tense (a researcher's
+morning at a frontier lab, a trading desk, a hospital, a factory floor, a
+software company with ten people), specific enough to picture, with the technology in the background the way
 phones are now. Build it from today's Now possible items carried forward:
 the deployed ones at scale, the demos in production, the enabled ones routine. The second paragraph is the technology: what the systems in
 that scene can do and roughly how (model scale, autonomy, cost, hardware),

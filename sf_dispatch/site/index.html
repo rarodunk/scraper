@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SF Dispatch</title>
-<meta name="claude:search" content="A daily morning dispatch on AI acceleration from San Francisco, built from lab announcements, business news, Bay Area AI analysts, research papers, Hacker News and local city news. Each issue opens on a freeway billboard over the Golden Gate in fog with the day&#39;s headline and an acceleration temperature, then a sourced read, real-life AI use cases labelled in production, demonstrated or newly possible with before-and-after outcomes, technical deep dives on the day&#39;s frontier developments (how it works, what is new, limits, what it unlocks), the day&#39;s developments ranked and sorted into business results, technology, customer outcomes and moats with their key figures, any overwhelming Hacker News consensus with its vote count, a postcard-from-the-future scenario with a dated timeline and indicators to watch, companies positioned to benefit disproportionately, a full source list and an archive. A research briefing and daily newsletter.">
+<meta name="claude:search" content="A daily morning investor read on bleeding-edge AI, built from lab announcements, research papers, business news, AI analysts and Hacker News. Each issue opens on a freeway billboard over the Golden Gate in fog with the day&#39;s headline and an acceleration temperature, then a sourced read, real-life AI use cases labelled in production, demonstrated or newly possible with before-and-after outcomes, technical deep dives on the day&#39;s frontier developments (how it works, what is new, limits, what it unlocks, the investor read and which companies it helps or hurts), an evals board of the day&#39;s benchmark results against the prior best, research signals from early papers, the day&#39;s developments ranked and sorted into business results, technology, customer outcomes and moats with their key figures, any overwhelming Hacker News consensus with its vote count, a postcard-from-the-future scenario with a dated timeline and indicators to watch, companies positioned to benefit disproportionately, a full source list and an archive. A research briefing and daily newsletter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
@@ -193,6 +193,28 @@ sup.ref a{color:var(--accent);text-decoration:none;font-weight:600;padding:0 1px
 .fr dd{margin:0;font-size:16px}
 .fr dd.how{background:var(--panel);border-radius:4px;padding:10px 12px;font-size:16.5px}
 @media(max-width:560px){.fr dl{grid-template-columns:minmax(0,1fr)}.fr dt{padding-top:6px}}
+.fr dd.inv{border-left:4px solid var(--accent);padding-left:12px;font-weight:600}
+.exp{list-style:none;margin:0;padding:0;font-size:15px}
+.exp li{margin:3px 0}
+.exp b{font-weight:800}
+.exp .ef{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin:0 6px}
+.exp .tailwind{color:var(--accent)}.exp .headwind{color:var(--builder)}
+/* evals board */
+.evb{width:100%;border-collapse:collapse;font-size:15px}
+.evb th{text-align:left;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:0 12px 6px 0;border-bottom:4px solid var(--ink)}
+.evb td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.evb .mo{font-weight:800;font-size:16px}
+.evb .lab,.evb .note{display:block;font-size:13.5px;color:var(--muted);font-weight:400}
+.evb .sc{font-weight:800;font-size:22px;line-height:1.1;color:var(--accent);white-space:nowrap}
+.std{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;border:1.5px solid currentColor;white-space:nowrap;color:var(--muted)}
+.std.new_best{color:var(--accent)}
+@media(max-width:640px){.evb thead{display:none}.evb,.evb tbody,.evb tr,.evb td{display:block}.evb tr{border-top:4px solid var(--ink);padding:10px 0 12px}
+  .evb td{border:0;padding:2px 0}.evb td[data-l]::before{content:attr(data-l) ' ';font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}}
+/* research signals */
+.sig dl{margin:6px 0 0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.sig dt{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.sig dd{margin:0 0 4px;font-size:15.5px}
+.sig dd.inv{border-left:4px solid var(--accent);padding-left:10px}
 /* consensus */
 .cons{background:var(--panel);border-radius:6px;padding:clamp(18px,3vw,32px);margin-bottom:18px}
 .cons .pos{font-weight:800;font-size:clamp(21px,2.4vw,27px);line-height:1.3;margin:6px 0 12px;max-width:46ch}
@@ -245,10 +267,11 @@ sup.ref a{color:var(--accent);text-decoration:none;font-weight:600;padding:0 1px
 </header>
 
 <nav class="scroll wrap" id="nav" aria-label="Sections">
-  <button data-go="read">The read</button><button data-go="now">Now possible</button><button data-go="frontier">Frontier</button><button data-go="business">Business</button><button data-go="tech">Technology</button>
+  <button data-go="read">The read</button><button data-go="frontier">Frontier</button><button data-go="evals">Evals</button><button data-go="research">Research</button>
+  <button data-go="now">Now possible</button><button data-go="business">Business</button><button data-go="tech">Technology</button>
   <button data-go="customer">Customers</button><button data-go="moat">Moats</button><button data-go="consensus">Consensus</button>
   <button data-go="threads">Arguments</button><button data-go="future">The future</button><button data-go="book">Who benefits</button>
-  <button data-go="shipped">Shipped</button><button data-go="essays">Essays</button><button data-go="research">Research</button>
+  <button data-go="shipped">Shipped</button><button data-go="essays">Essays</button>
   <button data-go="city">The city</button><button data-go="front">HN’s day</button><button data-go="sources">Sources</button>
   <button data-go="archive">Archive</button>
 </nav>
@@ -374,14 +397,33 @@ function render(issue) {
     </article>`).join('')}</div></section>` : '';
 
   // Frontier, explained (schema 4): technical deep dives on the day's frontier developments.
-  const FR_ROWS = [['what_happened', 'What happened'], ['how_it_works', 'How it works'], ['whats_new', 'What’s new'], ['limits', 'Limits'], ['unlocks', 'What it unlocks']];
+  const FR_ROWS = [['what_happened', 'What happened'], ['how_it_works', 'How it works'], ['whats_new', 'What’s new'], ['limits', 'Limits'], ['unlocks', 'What it unlocks'], ['investor_read', 'Investor read']];
+  const frClass = {how_it_works: 'how', investor_read: 'inv'};
   const frHtml = issue.frontier?.length ? `<section id="frontier"><h2>Frontier, explained</h2>${issue.frontier.map(x => `<article class="fr">
       ${x.org ? `<div class="who">${x.ticker ? `<b>${esc(x.ticker)}</b>` : ''}${esc(x.org)}</div>` : ''}
       <h3><span class="area">${esc(x.area)}</span>${esc(x.title)}</h3>
       ${x.figures.length ? `<div class="figs">${x.figures.map(g => `<div><span class="fv">${esc(g.value)}</span><span class="fl">${esc(g.label)}</span>${g.derived ? `<span class="fd">= ${esc(g.derived)}</span>` : ''}</div>`).join('')}</div>` : ''}
-      <dl>${FR_ROWS.map(([k, label]) => `<dt>${label}</dt><dd class="${k === 'how_it_works' ? 'how' : ''}">${esc(x[k])}</dd>`).join('')}</dl>
+      <dl>${FR_ROWS.filter(([k]) => x[k]).map(([k, label]) => `<dt>${label}</dt><dd class="${frClass[k] || ''}">${esc(x[k])}</dd>`).join('')}${x.exposure?.length
+        ? `<dt>Exposure</dt><dd><ul class="exp">${x.exposure.map(e => `<li><b>${esc(e.ticker || e.company)}</b><span class="ef ${esc(e.effect)}">${esc(e.effect)}</span>${esc(e.why)}</li>`).join('')}</ul></dd>` : ''}</dl>
       <div class="src meta">${x.sources.map((y, i) => `<a href="${href(y.url)}">${esc(y.source)}</a>${refs([x.refs[i]])}`).join(', ')}</div>
     </article>`).join('')}</section>` : '';
+
+  // Evals board (schema 6): scores and priors were checked against the cited sources by finalize.
+  const STANDING = {new_best: 'New best', matches: 'Matches best', trails: 'Trails', first_result: 'First result'};
+  const evHtml = issue.evals?.length ? `<section id="evals"><h2>Evals board</h2>
+    <table class="evb"><thead><tr><th>Model</th><th>Benchmark</th><th>Score</th><th>Prior best</th><th></th></tr></thead><tbody>
+    ${issue.evals.map(e => `<tr>
+      <td><span class="mo">${esc(e.model)}</span><span class="lab">${e.ticker ? `<b>${esc(e.ticker)}</b> ` : ''}${esc(e.lab)}</span></td>
+      <td>${esc(e.benchmark)}${e.note ? `<span class="note">${esc(e.note)}</span>` : ''}</td>
+      <td data-l="Score"><span class="sc">${esc(e.score)}</span></td>
+      <td data-l="Prior best">${e.prior_best ? `${esc(e.prior_best)}${e.prior_holder ? `<span class="lab">${esc(e.prior_holder)}</span>` : ''}` : '–'}</td>
+      <td><span class="std ${esc(e.standing)}">${esc(STANDING[e.standing] || e.standing)}</span> ${refs(e.refs)}</td></tr>`).join('')}
+    </tbody></table></section>` : '';
+
+  // Research signals (schema 6) carry result / signal / caveat; older issues had a one-line gist.
+  const resHtml = issue.research?.length ? `<section id="research"><h2>${issue.schema >= 6 ? 'Research signals' : 'Research frontier'}</h2><div class="items">${issue.research.map(r => `<div class="item sig">
+      <h3><a href="${href(r.url)}">${esc(r.title)}</a></h3>${r.gist ? `<p>${esc(r.gist)}</p>` : `<dl><dt>Result</dt><dd>${esc(r.result)}</dd>
+      <dt>If it holds</dt><dd class="inv">${esc(r.signal)}</dd><dt>Caveat</dt><dd>${esc(r.caveat)}</dd></dl>`}</div>`).join('')}</div></section>` : '';
 
   // Consensus (schema 3): shown only when finalize verified a supermajority from per-comment labels.
   const consHtml = issue.consensus?.length ? `<section id="consensus"><h2>Where HN agreed</h2>${issue.consensus.map(c => {
@@ -448,8 +490,10 @@ function render(issue) {
   <div class="cols">
     <div>
       <section id="read" class="read"><h2>The read</h2>${readHtml}</section>
-      ${ucHtml}
       ${frHtml}
+      ${evHtml}
+      ${resHtml}
+      ${ucHtml}
       ${devHtml}
       ${threads ? `<section id="threads"><h2>What the valley is arguing about</h2>${threads}</section>` : ''}
     </div>
@@ -463,18 +507,17 @@ function render(issue) {
       : '<p class="meta">No public-market read-through today.</p>'}</section>`}
   ${issue.shipped ? `<section id="shipped"><h2>Shipped</h2>${list(issue.shipped, 'what', 'why', src)}</section>` : ''}
   <section id="essays"><h2>The essays</h2>${list(issue.essays, 'title', 'gist', src)}</section>
-  <section id="research"><h2>Research frontier</h2>${list(issue.research, 'title', 'gist')}</section>
-  <section id="city"><h2>The city</h2>${list(issue.city, 'title', 'gist')}</section>
+  ${issue.city?.length ? `<section id="city"><h2>The city</h2>${list(issue.city, 'title', 'gist')}</section>` : ''}
   <section id="front"><h2>HN’s day: top ${hn.top_n} by points, AI in orange</h2><ol class="hn">${front}</ol></section>
   ${q ? `<section class="qotd"><p>“${esc(q.text)}”</p><div class="meta"><a href="${href(q.url)}">${esc(q.author)}</a> on Hacker News</div></section>` : ''}
   ${srcHtml}
   <section id="archive"><h2>Archive</h2><ul class="archive">${INDEX.issues.map(r => `<li class="${r.date === issue.date ? 'cur' : ''}"><button data-date="${esc(r.date)}">
       <span class="meta">${esc(shortDate(r.date))}</span><span class="h">${esc(r.headline)}</span><span class="tt">${esc(r.temperature)}</span></button></li>`).join('')}</ul></section>
   <details><summary>How this is made</summary>
-    <p>Every morning a script pulls new announcements from the labs and chip makers, research and engineering posts (Google Research, Microsoft Research, Berkeley AI Research, Ahead of AI, IEEE Spectrum, The Robot Report), reported news from Techmeme, The Information and TechCrunch, posts from the tracked Bay Area AI analysts, Hugging Face’s top daily papers, the San Francisco Standard, and Hacker News stories from the past 24 hours with comment samples from the biggest AI threads. Claude writes the issue from that packet. Lab and research posts whose feeds carry no text are read from the post page itself. A validator then rejects any link that is not in the collected data, any number in a figure box that does not appear in the sources it cites (or follow from them by the arithmetic shown under it), and any use of an HN comment as evidence. Numbers in the prose are checked against the same sources but only flagged for review, so background facts such as a GPU’s memory can appear there uncited. HN opinion appears only as a consensus item, and only when at least 75% of seven or more substantive sampled comments agree, counted by code from per-comment labels. AI share is a published keyword classifier over HN’s top ${hn.top_n} stories, weighted by points. The temperature is Claude’s judgment on a fixed rubric.</p>
+    <p>Every morning a script pulls new announcements from the labs and chip makers, research and engineering posts (Google Research, Microsoft Research, Berkeley AI Research, Ahead of AI, IEEE Spectrum, The Robot Report), reported news from Techmeme, The Information and TechCrunch, posts from the tracked AI analysts, Hugging Face’s top daily papers, and Hacker News stories from the past 24 hours with comment samples from the biggest AI threads. Claude writes the issue from that packet. Lab and research posts whose feeds carry no text are read from the post page itself. A validator then rejects any link that is not in the collected data, any number in a figure box or on the evals board that does not appear in the sources it cites (or follow from them by the arithmetic shown under it), and any use of an HN comment as evidence. Numbers in the prose are checked against the same sources but only flagged for review, so background facts such as a GPU’s memory can appear there uncited. HN opinion appears only as a consensus item, and only when at least 75% of seven or more substantive sampled comments agree, counted by code from per-comment labels. AI share is a published keyword classifier over HN’s top ${hn.top_n} stories, weighted by points. The temperature is Claude’s judgment on a fixed rubric.</p>
     <p class="meta">Collected ${esc(new Date(m.generated_at).toLocaleString('en-US',{timeZone:'America/Los_Angeles',dateStyle:'medium',timeStyle:'short'}))} PT. Feeds read since ${esc(new Date(m.feeds_since).toLocaleString('en-US',{timeZone:'America/Los_Angeles',dateStyle:'medium',timeStyle:'short'}))} PT.</p>
     ${issue.sources ? '' : `<ul>${health}</ul>`}
-    <p>Each issue also shows what AI is doing in real life that day, each use case labelled in production, demonstrated or newly possible, explains the day’s frontier developments technically, carries a scenario of where today’s signals lead with its assumptions, a dated timeline, indicators to watch and what would break it, and a list of companies positioned to benefit disproportionately, each tied to evidence in the day’s sources.</p>
+    <p>Each issue also shows what AI is doing in real life that day, each use case labelled in production, demonstrated or newly possible, explains the day’s frontier developments technically and what each does to cost, demand, share or margins, carries a scenario of where today’s signals lead with its assumptions, a dated timeline, indicators to watch and what would break it, and a list of companies positioned to benefit disproportionately, each tied to evidence in the day’s sources.</p>
   </details>`;
 }
 

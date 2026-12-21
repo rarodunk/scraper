@@ -17,6 +17,8 @@ every factual handle in the issue is checked or overwritten from source data.
     item, and a consensus item must clear a supermajority bar that this file
     computes from per-comment labels, not one the draft asserts
   - every quote must be a verbatim excerpt of the cited HN comment
+  - every benchmark score and prior best on the evals board must appear in the
+    text of the sources it cites
   - "Now possible" use cases carry an honest status (deployed, demo, enabled),
     and most of them must be things that actually happened
   - story titles, points, comment counts, authors and permalinks are filled
@@ -36,7 +38,7 @@ import sys
 from .net import normalize_ws
 from .sources import FEEDS, HF_DAILY_PAPERS_URL
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 INDEX_KEEP = 730  # two years of compact index rows (~300 bytes each)
 
 # What counts as a development. Order is the page's section order.
@@ -44,6 +46,10 @@ KINDS = ("business", "tech", "customer", "moat")
 MOAT_DIRECTIONS = ("widening", "narrowing")
 # Frontier deep-dives: where on the frontier the development sits.
 AREAS = ("models", "research", "chips", "robotics", "agents", "science", "infrastructure")
+# Evals board: how a result stands against the best the sources report.
+EVAL_STANDINGS = ("new_best", "matches", "trails", "first_result")
+# Frontier deep dives: which way a development cuts for a company.
+EFFECTS = ("tailwind", "headwind")
 # Vision timeline: calibrated words, so a reader can tell a forecast from a dare.
 CONFIDENCE = ("likely", "plausible", "speculative")
 # Why a company captures more than its share of the value AI creates.
@@ -383,12 +389,12 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
             "refs": [cite(u) for u in ok_srcs],
         })
 
-    # Frontier, explained: 1-3 deep dives with the technical mechanism, the delta vs
-    # the prior state of the art, the limits, and what it unlocks next.
+    # Frontier, explained: 1-4 deep dives with the technical mechanism, the delta vs
+    # the prior state of the art, the limits, what it unlocks, and the investor read.
     frontier = []
     raw_fr = need("frontier", list)
-    if not 1 <= len(raw_fr) <= 3:
-        problems.append(f"frontier must have 1-3 entries (has {len(raw_fr)})")
+    if not 1 <= len(raw_fr) <= 4:
+        problems.append(f"frontier must have 1-4 entries (has {len(raw_fr)})")
     for n, fr in enumerate(raw_fr):
         where = f"frontier[{n}]"
         if fr.get("area") not in AREAS:
@@ -405,10 +411,26 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
             "whats_new": text(fr.get("whats_new"), 20, 400, f"{where}.whats_new"),
             "limits": text(fr.get("limits"), 20, 400, f"{where}.limits"),
             "unlocks": text(fr.get("unlocks"), 20, 400, f"{where}.unlocks"),
+            # What the mechanism does to cost, demand, share or margins; the reason an investor reads this.
+            "investor_read": text(fr.get("investor_read"), 60, 500, f"{where}.investor_read"),
         }
+        exposure = []
+        raw_exp = fr.get("exposure") or []
+        if len(raw_exp) > 5:
+            problems.append(f"{where}: at most 5 exposure entries")
+        for k, x in enumerate(raw_exp):
+            w2 = f"{where}.exposure[{k}]"
+            tk = x.get("ticker")
+            if tk is not None and not (isinstance(tk, str) and TICKER.match(tk)):
+                problems.append(f"{w2}: ticker must be an uppercase symbol or null for private companies")
+            if x.get("effect") not in EFFECTS:
+                problems.append(f"{w2}: effect {x.get('effect')!r} not in {EFFECTS}")
+            exposure.append({"company": text(x.get("company"), 1, 40, f"{w2}.company"), "ticker": tk,
+                             "effect": x.get("effect"), "why": text(x.get("why"), 5, 140, f"{w2}.why")})
+        row["exposure"] = exposure
         ok_srcs = sources_for(fr.get("sources") or [], where)
         row["figures"] = figures_for(fr.get("figures") or [], ok_srcs, where, 4)
-        prose_checks.append((where, "\n".join(row[k] for k in ("what_happened", "how_it_works", "whats_new", "limits", "unlocks")), ok_srcs))
+        prose_checks.append((where, "\n".join(row[k] for k in ("what_happened", "how_it_works", "whats_new", "limits", "unlocks", "investor_read")), ok_srcs))
         row["sources"] = [{"url": u, "title": meta[u]["title"], "source": meta[u]["source"]} for u in ok_srcs]
         row["refs"] = [cite(u) for u in ok_srcs]
         frontier.append(row)
@@ -485,8 +507,42 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         return out
 
     essays = linked_list("essays", ("title", "gist"), 0, 6)
-    research = linked_list("research", ("title", "gist"), 0, 6)
-    city = linked_list("city", ("title", "gist"), 0, 4)
+    # Research signals: early papers and posts, each with its result, what it does to
+    # the economics if it holds, and the reason it might not.
+    research = linked_list("research", ("title", "result", "signal", "caveat"), 0, 6)
+    for n, r in enumerate(research):
+        for f, lo, hi in (("result", 40, 500), ("signal", 30, 350), ("caveat", 10, 220)):
+            text(r[f], lo, hi, f"research[{n}].{f}")
+        if r["url"] in meta:
+            prose_checks.append((f"research[{n}]", f"{r['result']}\n{r['signal']}", [r["url"]]))
+
+    # Evals board: benchmark results that landed today. Scores are figures, so they
+    # go through the same source check as every other number.
+    evals = []
+    raw_ev = need("evals", list)
+    if len(raw_ev) > 10:
+        problems.append(f"evals must have 0-10 entries (has {len(raw_ev)})")
+    for n, e in enumerate(raw_ev):
+        where = f"evals[{n}]"
+        tk = e.get("ticker")
+        if tk is not None and not (isinstance(tk, str) and TICKER.match(tk)):
+            problems.append(f"{where}: ticker must be an uppercase symbol or null")
+        if e.get("standing") not in EVAL_STANDINGS:
+            problems.append(f"{where}: standing {e.get('standing')!r} not in {EVAL_STANDINGS}")
+        ok_srcs = sources_for(e.get("sources") or [], where)
+        prior = str(e.get("prior_best") or "").strip()
+        if e.get("standing") in ("new_best", "matches", "trails") and not prior:
+            problems.append(f"{where}: standing {e.get('standing')!r} needs prior_best (use first_result when there is none)")
+        checked = figures_for([{"label": "Score", "value": e.get("score")}] + ([{"label": "Prior best", "value": prior}] if prior else []),
+                              ok_srcs, where, 2)
+        evals.append({
+            "model": text(e.get("model"), 2, 60, f"{where}.model"), "lab": text(e.get("lab"), 2, 40, f"{where}.lab"), "ticker": tk,
+            "benchmark": text(e.get("benchmark"), 2, 80, f"{where}.benchmark"),
+            "score": checked[0]["value"], "prior_best": prior or None, "prior_holder": str(e.get("prior_holder") or "").strip() or None,
+            "standing": e.get("standing"), "note": str(e.get("note") or "").strip()[:200],
+            "sources": [{"url": u, "title": meta[u]["title"], "source": meta[u]["source"]} for u in ok_srcs],
+            "refs": [cite(u) for u in ok_srcs],
+        })
 
     # Who benefits disproportionately: the equity read-through. Each company needs a
     # mechanism (why it captures outsized value) and evidence from today's data.
@@ -609,8 +665,8 @@ def build_issue(draft: dict, collected: dict, metrics: dict) -> tuple[dict, list
         "developments": developments,
         "consensus": consensus,
         "essays": essays,
+        "evals": evals,
         "research": research,
-        "city": city,
         "future": future,
         "beneficiaries": beneficiaries,
         "sources": sources,
@@ -651,8 +707,10 @@ def to_markdown(issue: dict, artifact_url: str = "") -> str:
             if fr["figures"]:
                 L += ["; ".join(f"{g['label']}: {g['value']}" + (f" (= {g['derived']})" if g.get("derived") else "") for g in fr["figures"]), ""]
             for key, label in (("what_happened", "What happened"), ("how_it_works", "How it works"), ("whats_new", "What's new"),
-                               ("limits", "Limits"), ("unlocks", "What it unlocks")):
+                               ("limits", "Limits"), ("unlocks", "What it unlocks"), ("investor_read", "Investor read")):
                 L += [f"{label}: {fr[key]}", ""]
+            if fr["exposure"]:
+                L += ["Exposure: " + "; ".join(f"{x['ticker'] or x['company']} {x['effect']} ({x['why']})" for x in fr["exposure"]), ""]
             L += ["Sources: " + ", ".join(f"[{x['source']}]({x['url']})" for x in fr["sources"]), ""]
     for kind in KINDS:
         rows = [d for d in issue["developments"] if d["kind"] == kind]
@@ -687,9 +745,19 @@ def to_markdown(issue: dict, artifact_url: str = "") -> str:
             ev = ", ".join(f"[{e['source']}]({e['url']})" for e in b["evidence"])
             L += [f"- {b['company']} ({b['ticker'] or 'private'}, {b['mechanism']}): {b['why']} Breaks if: {b['what_breaks_it']} Evidence: {ev}"]
         L.append("")
-    for key, label in (("essays", "The essays"), ("research", "Research frontier"), ("city", "The city")):
-        if issue[key]:
-            L += [f"## {label}", ""] + [f"- [{r['title']}]({r['url']}): {r['gist']}" for r in issue[key]] + [""]
+    if issue["evals"]:
+        L += ["## Evals board", "", "| model | benchmark | score | prior best | standing |", "|---|---|---|---|---|"]
+        for e in issue["evals"]:
+            prior = " ".join(x for x in (e["prior_best"], f"({e['prior_holder']})" if e["prior_holder"] else None) if x) or "-"
+            L += [f"| {e['model']} ({e['lab']}) | {e['benchmark']} | {e['score']} | {prior} | {e['standing']} {refs(e['refs'])} |"]
+        L.append("")
+    if issue["research"]:
+        L += ["## Research signals", ""]
+        for r in issue["research"]:
+            L += [f"- [{r['title']}]({r['url']}): {r['result']} If it holds: {r['signal']} Caveat: {r['caveat']}"]
+        L.append("")
+    if issue["essays"]:
+        L += ["## The essays", ""] + [f"- [{r['title']}]({r['url']}): {r['gist']}" for r in issue["essays"]] + [""]
     L += [f"AI share of HN's top {m['top_n']}: {m['ai_share_points']:.0%} of points, {m['ai_count']} of {m['top_n']} stories.", ""]
     L += ["## Sources", ""] + [f"{c['n']}. [{c['title']}]({c['url']}) ({c['source']})" for c in issue["sources"]["cited"]] + [""]
     if artifact_url:
