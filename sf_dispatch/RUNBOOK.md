@@ -464,7 +464,22 @@ not raise it.
 The brief shows the previous issue's temperature. Move more than 15 points
 day over day only when the developments clearly support it, and say why.
 
-## 6. Finalize
+## 6. Reread, then finalize
+
+Finalize checks links, figures, quotes and eval scores. It cannot tell
+whether a descriptive claim is true, so before running it, reread the whole
+draft against the brief, sentence by sentence:
+
+- Cut any detail the cited source does not state: affiliations, places,
+  durations, "before" conditions, who did what, how widely something is used.
+- Keep a source's hedges and scope. "Some requests" is not "requests", an
+  estimate is not a result, one partner's account is not the market, and a
+  company's general claim is not a named person's own finding.
+- Say when something is your inference. `investor_read`, `exposure`,
+  `signal`, `so_what` and `future` are inference by nature, so write them as
+  consequences of the sourced fact ("if this holds, ..."), and never attach
+  a motive or a magnitude the source does not give without labelling it as
+  your estimate.
 
 ```bash
 python3 -m sf_dispatch.finalize --run out --artifact-url "https://claude.ai/artifact/6kAH6PMv2YfiHaWyTFYamR"
@@ -505,8 +520,10 @@ On a version conflict, re-read and retry once.
 
 ## 8. Final message
 
-End with a short message: the headline, `temperature/100 · mood`, the Now
-possible use cases by title with their status, the frontier deep dives by title, the top three developments in one line each (with their
+End with a short message: the headline, `temperature/100 · mood`, the
+frontier deep dives by title with the investor read in one line each, any
+`new_best` on the evals board, the Now possible use cases by title with
+their status, the top three developments in one line each (with their
 figures), the Postcard horizon and its most speculative milestone, whether
 any consensus item made it, and the artifact link. If publishing failed, say so
 in one line and paste the full contents of `out/publish/dispatch.md` instead,
