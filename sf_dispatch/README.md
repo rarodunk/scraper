@@ -11,8 +11,10 @@ TechCrunch AI), Bay Area AI analysts, Hugging Face papers, Hacker
 News and SF local news, and published as a private claude.ai page with an archive.
 
 Live page: https://claude.ai/artifact/6kAH6PMv2YfiHaWyTFYamR
-Schedule: a Claude Code cloud scheduled task, daily at 4:44am Pacific, in the
-`scraper` cloud environment. It follows [RUNBOOK.md](RUNBOOK.md).
+Schedule: a Claude Code cloud scheduled task, daily at 4:44am Pacific. It wakes
+the session that built this pipeline, which starts a nested session in the
+`scraper` cloud environment; that session follows [RUNBOOK.md](RUNBOOK.md) and
+reports back, and the parent checks the published issue.
 
 ## Pipeline
 
