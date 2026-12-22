@@ -77,6 +77,9 @@ def history_deltas(index: dict, today: str, hn_metrics: dict) -> dict:
         out["prev_date"] = prev["date"]
         out["prev_ai_share_points"] = prev.get("ai_share_points")
         out["prev_temperature"] = prev.get("temperature")
+        # What the reader already saw, so the writer can avoid repeating it. Rows
+        # written before schema 7 listed frontier titles instead of stories.
+        out["prev_stories"] = [prev.get("headline", "")] + (prev.get("stories") or prev.get("frontier") or [])
         if prev.get("ai_share_points") is not None:
             out["ai_share_points_change_pp"] = round((cur - prev["ai_share_points"]) * 100, 1)
     last7 = [i["ai_share_points"] for i in prior[:7] if i.get("ai_share_points") is not None]
@@ -187,6 +190,8 @@ def render_brief(c: dict, m: dict) -> str:
         w(f"- trailing 7-issue avg points share {_pct(d['ai_share_points_7issue_avg'])}; today {d['ai_share_points_vs_7issue_avg_pp']:+.1f}pp vs avg")
     if d.get("replacing_temperature") is not None:
         w(f"- This run replaces today's earlier issue (temperature {d['replacing_temperature']}).")
+    if d.get("prev_stories"):
+        w(f"- The previous issue ({d['prev_date']}) already covered: {'; '.join(x for x in d['prev_stories'] if x)}")
     if not d.get("prior_issues"):
         w("- No issues from earlier days yet, so there are no day-over-day deltas.")
     w(f"- Feed posts in window: {m['feeds']['items']} ({m['feeds'].get('labs_posts', 0)} from labs, "
@@ -231,7 +236,7 @@ def render_brief(c: dict, m: dict) -> str:
     # Show/Ask HN bodies on AI stories: the builder's own account of how the thing works.
     posts = [s for s in hn["stories"] if s["ai_buckets"] and s.get("text") and s["points"] >= 20][:12]
     if posts:
-        w("## HN: what the builders wrote (Show/Ask HN post text on AI stories; demos for Now possible)")
+        w("## HN: what the builders wrote (Show/Ask HN post text on AI stories; possible `in_use` demos)")
         for s in posts:
             w(f"### {s['title']}  ({s['points']} pts) id={s['id']} url={s['url']}")
             w(s["text"])

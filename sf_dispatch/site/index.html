@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SF Dispatch</title>
-<meta name="claude:search" content="A daily morning investor read on bleeding-edge AI, built from lab announcements, research papers, business news, AI analysts and Hacker News. Each issue opens on a freeway billboard over the Golden Gate in fog with the day&#39;s headline and an acceleration temperature, then a sourced read, real-life AI use cases labelled in production, demonstrated or newly possible with before-and-after outcomes, technical deep dives on the day&#39;s frontier developments (how it works, what is new, limits, what it unlocks, the investor read and which companies it helps or hurts), an evals board of the day&#39;s benchmark results against the prior best, research signals from early papers, the day&#39;s developments ranked and sorted into business results, technology, customer outcomes and moats with their key figures, any overwhelming Hacker News consensus with its vote count, a postcard-from-the-future scenario with a dated timeline and indicators to watch, companies positioned to benefit disproportionately, a full source list and an archive. A research briefing and daily newsletter.">
+<meta name="claude:search" content="A short daily investor brief on bleeding-edge AI. Each morning&#39;s issue opens on a billboard with the headline, the bottom line and an acceleration temperature, then the companies helped and hurt, three to five ranked stories with the mechanism, why it matters for the money, when it reaches reported numbers and the catch, a small benchmark scoreboard, real-life use, early research signals, where it goes next and what to watch. Every figure is checked against its source. Includes an archive. A morning note or newsletter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
@@ -229,6 +229,41 @@ sup.ref a{color:var(--accent);text-decoration:none;font-weight:600;padding:0 1px
 .srcs ul{list-style:none;margin:0;padding:0;font-size:15px}
 .srcs ul li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
 .srcs .n{color:var(--muted);white-space:nowrap}
+/* the brief (schema 7) */
+nav[hidden]{display:none}
+.hero.brief{min-height:0}
+.hero.brief .legs{height:26px}.hero.brief .sign{margin-bottom:26px}
+.hero.brief .hero-in{padding-top:20px;padding-bottom:22px}
+.hero.brief .panel h1{font-size:clamp(28px,3.6vw,44px)}
+.panel sup.ref a{color:#c73a14}
+.mv{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px 32px;margin-bottom:clamp(28px,4vw,44px)}
+.mv h2{font-size:15px;letter-spacing:0;margin:0 0 6px}
+.mv .tailwind h2{color:var(--accent)}.mv .headwind h2{color:var(--builder)}.mv .mixed h2{color:var(--muted)}
+.mv ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 18px}
+.mv li b{font-weight:800;font-size:20px}
+.mv li a{font-size:14px;color:var(--muted);margin-left:4px;padding:4px 2px}
+.sy{border-top:4px solid var(--ink);padding-top:12px;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:8px clamp(24px,4vw,56px)}
+section.sts{margin-bottom:0}
+.sy{margin-bottom:clamp(32px,4vw,48px)}
+.sy .kick{grid-column:1/-1;font-size:14px;font-weight:600;color:var(--muted)}
+.sy .kick b{color:var(--accent);font-weight:800}
+.sy h2{grid-column:1/-1;font-size:clamp(23px,2.7vw,31px);line-height:1.15;margin:0 0 6px;max-width:30ch;text-wrap:balance}
+.sy p{margin:0 0 12px;max-width:66ch}
+.sy .so{border-left:4px solid var(--accent);padding-left:14px;font-weight:600}
+.sy h3,.bits h3{font-size:14px;margin:0 0 4px;color:var(--muted)}
+.sy .exp{margin-bottom:14px}.sy .exp li{margin:0 0 6px}
+.sy .catch{font-size:15px;color:var(--muted)}
+.bits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:clamp(28px,4vw,48px)}
+.bits section{margin-bottom:clamp(32px,4vw,48px)}
+.bits h2,.brief-end h2{font-size:24px;margin-bottom:10px}
+.bits .b{border-top:1px solid var(--line);padding:12px 0}
+.bits .b h4{font-size:17px;line-height:1.3;margin:0 0 4px}
+.bits .b p{margin:0 0 4px;font-size:15.5px}
+.bits .sc{font-weight:800;font-size:26px;line-height:1.1;color:var(--accent)}
+.bits .vs{font-size:15px;color:var(--muted)}
+.post.short .vision p{font-size:18px}
+.agree{max-width:76ch}
+@media(max-width:760px){.sy{grid-template-columns:minmax(0,1fr)}.hero.brief .sign{margin-bottom:0;padding:10px 16px}.hero.brief .sign .t{font-size:44px}}
 .state{padding:40px 0;color:var(--muted)}
 @media(prefers-reduced-motion:no-preference){.fogs{animation:drift 60s ease-in-out infinite alternate}@keyframes drift{to{transform:translateX(-40px)}}}
 </style>
@@ -311,9 +346,19 @@ async function getJSON(path) {
   return r.json();
 }
 
+// Numbered refs point straight at the cited source.
+const refLinks = issue => {
+  const cited = issue.sources?.cited || [];
+  return ns => (ns || []).map(n => { const c = cited[n - 1]; return c ? `<sup class="ref"><a href="${href(c.url)}" title="${esc(c.source)}: ${esc(c.title)}">${n}</a></sup>` : ''; }).join('');
+};
+
 function setHero(issue, n) {
   $('headline').textContent = issue.headline;
-  $('dek').textContent = issue.dek;
+  // Schema 7 replaced the dek with a sourced bottom line; both are escaped text.
+  if (issue.bottom_line) $('dek').innerHTML = esc(issue.bottom_line.text) + refLinks(issue)(issue.bottom_line.refs);
+  else $('dek').textContent = issue.dek;
+  document.querySelector('.hero').classList.toggle('brief', !!issue.bottom_line);
+  $('nav').hidden = !!issue.bottom_line;  // the brief is short enough not to need section links
   $('dateline').textContent = fmtDate(issue.date);
   $('issueno').textContent = n ? `Issue ${n}` : '';
   $('temp').textContent = issue.temperature;
@@ -330,7 +375,66 @@ function trendBars(curDate) {
   return rows.map(r => `<i class="${r.date === curDate ? 'now' : ''}" style="height:${((r.ai_share_points || 0) / max * 100).toFixed(1)}%" title="${esc(shortDate(r.date))}: ${pct(r.ai_share_points)}"></i>`).join('');
 }
 
+// The brief (schema 7): one ranked list, then a short tail. Older issues use render() below.
+function renderBrief(issue) {
+  const m = issue.metrics, refs = refLinks(issue);
+  setHero(issue, INDEX.issues.length - INDEX.issues.findIndex(r => r.date === issue.date));
+  const KIND = {frontier: 'Frontier', business: 'Business', moat: 'Moat', policy: 'Policy'};
+  const TIMING = {now: 'In reported numbers now', quarters: 'Could show in the next few quarters', '1-2 years': '1-2 years from reported numbers', '3+ years': '3+ years from reported numbers'};
+  const STANDING = {best_overall: 'Best overall', beats_rival: 'Beats one rival', trails: 'Trails'};
+  const name = x => esc(x.ticker || x.company);
+  const srcs = x => x.sources.map((y, i) => `<a href="${href(y.url)}">${esc(y.source)}</a>${refs([x.refs[i]])}`).join(', ');
+  const figs = gs => gs.length ? `<div class="figs">${gs.map(g => `<div><span class="fv">${esc(g.value)}</span><span class="fl">${esc(g.label)}</span>${g.derived ? `<span class="fd">= ${esc(g.derived)}</span>` : ''}</div>`).join('')}</div>` : '';
+
+  // Rolled up from the stories by finalize; numbers link to the stories behind each name.
+  const moves = [['tailwind', 'Helped'], ['headwind', 'Hurt'], ['mixed', 'Cuts both ways']].map(([net, label]) => {
+    const rows = issue.moves.filter(r => r.net === net);
+    return rows.length ? `<div class="${net}"><h2>${label}</h2><ul>${rows.map(r => `<li><b>${name(r)}</b>${r.stories.map(k => `<a href="#story-${k}" aria-label="Story ${k}">${k}</a>`).join('')}</li>`).join('')}</ul></div>` : '';
+  }).join('');
+
+  const stories = issue.stories.map(x => `<article class="sy" id="story-${x.rank}">
+      <div class="kick"><b>${x.rank}</b> ${esc(KIND[x.kind] || x.kind)} · ${esc(TIMING[x.timing] || x.timing)}</div>
+      <h2>${esc(x.headline)}</h2>
+      <div>${figs(x.figures)}<p>${esc(x.what)}${refs(x.refs)}</p><p class="so">${esc(x.so_what)}</p></div>
+      <div><ul class="exp">${x.exposure.map(e => `<li><b>${name(e)}</b><span class="ef ${esc(e.effect)}">${e.effect === 'tailwind' ? 'Helped' : 'Hurt'}</span>${esc(e.why)}</li>`).join('')}</ul>
+        <h3>The catch</h3><p class="catch">${esc(x.caveat)}</p><div class="meta">${srcs(x)}</div></div>
+    </article>`).join('');
+
+  const score = issue.scoreboard.length ? `<section><h2>Scoreboard</h2>${issue.scoreboard.map(e => `<div class="b"><h4>${esc(e.model)}</h4>
+      <div class="sc">${esc(e.score)}</div><div class="vs">vs ${esc(e.versus)}, ${esc(e.versus_who)}</div>
+      <p>${esc(e.benchmark)}${refs(e.refs)} <span class="std ${e.standing === 'best_overall' ? 'new_best' : ''}">${esc(STANDING[e.standing] || e.standing)}</span></p></div>`).join('')}</section>` : '';
+  const use = issue.in_use.length ? `<section><h2>In use</h2>${issue.in_use.map(u => `<div class="b"><h4>${esc(u.title)}</h4>
+      ${figs(u.figures)}<p>${esc(u.what)}${refs(u.refs)}</p><p class="meta">${u.status === 'deployed' ? 'In production' : 'Demonstrated'}. ${esc(u.caveat)}</p></div>`).join('')}</section>` : '';
+  const early = issue.early.length ? `<section><h2>Early signals</h2>${issue.early.map(r => `<div class="b"><h4>${esc(r.title)}</h4><p>${esc(r.signal)}${refs(r.refs)}</p></div>`).join('')}</section>` : '';
+
+  const nx = issue.next, c = issue.consensus;
+  const row = r => `<li class="${r.date === issue.date ? 'cur' : ''}"><button data-date="${esc(r.date)}">
+      <span class="meta">${esc(shortDate(r.date))}</span><span class="h">${esc(r.headline)}</span><span class="tt">${esc(r.temperature)}</span></button></li>`;
+  const older = INDEX.issues.slice(7);
+  const failed = m.source_health.filter(h => !h.ok);
+
+  $('main').innerHTML = `
+  <div class="mv">${moves}</div>
+  <section class="sts">${stories}</section>
+  <div class="bits">${score}${use}${early}</div>
+  <section class="bleed post short"><div>
+    <div class="vision"><h2>Where this goes: <span>${esc(nx.horizon)}</span></h2><p>${esc(nx.text)}</p>
+      <p class="meta" style="color:#b3a89f"><span class="cf ${esc(nx.confidence)}">${esc(nx.confidence)}</span> Breaks if: ${esc(nx.breaks_if)}</p></div>
+    <div><h3>What to watch</h3><div class="watch">${issue.watch.map(w => `<div><b>${esc(w.indicator)}</b><span class="th">${esc(w.threshold)}</span><br>${esc(w.why)}</div>`).join('')}</div></div>
+  </div></section>
+  ${c ? `<section class="agree"><p><b>Hacker News agrees, ${c.agree} of ${c.substantive}.</b> ${esc(c.position)}${refs(c.refs)}</p></section>` : ''}
+  <section class="brief-end"><h2>Past issues</h2><ul class="archive">${INDEX.issues.slice(0, 7).map(row).join('')}</ul>
+    ${older.length ? `<details><summary>${older.length} older</summary><ul class="archive">${older.map(row).join('')}</ul></details>` : ''}</section>
+  <details><summary>Sources and method</summary>
+    <p>${esc(issue.temperature_rationale)} The temperature is Claude’s judgment on a fixed rubric.</p>
+    <ol>${issue.sources.cited.map(x => `<li><a href="${href(x.url)}">${esc(x.title)}</a> <span class="meta">${esc(x.source)}</span></li>`).join('')}</ol>
+    <p>Collected ${esc(new Date(m.generated_at).toLocaleString('en-US', {timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short'}))} Pacific from ${m.source_health.length} sources: lab announcements, research posts and papers, reported news, analysts and Hacker News.${failed.length ? ` <span class="bad">Not read today: ${esc(failed.map(h => h.source).join(', '))}.</span>` : ''}</p>
+    <p>Code rejects any link that wasn’t collected and any figure that doesn’t appear in its cited source or follow from it by the arithmetic shown. Numbers in running text are flagged for review, and descriptive claims are reread against the source by Claude, not by code. Who is helped or hurt is Claude’s inference from public reporting, not a recommendation.</p>
+  </details>`;
+}
+
 function render(issue) {
+  if (issue.schema >= 7) return renderBrief(issue);
   const m = issue.metrics, hn = m.hn, d = m.deltas || {};
   const n = INDEX.issues.length - INDEX.issues.findIndex(r => r.date === issue.date);
   setHero(issue, n);
@@ -353,7 +457,7 @@ function render(issue) {
 
   // Numbered refs point straight at the cited source (schema 2); schema-1 issues have plain-string paragraphs.
   const cited = issue.sources?.cited || [];
-  const refs = ns => (ns || []).map(n => { const c = cited[n - 1]; return c ? `<sup class="ref"><a href="${href(c.url)}" title="${esc(c.source)}: ${esc(c.title)}">${n}</a></sup>` : ''; }).join('');
+  const refs = refLinks(issue);
   const readHtml = issue.the_read.map(p => typeof p === 'string' ? `<p>${esc(p)}</p>` : `<p>${esc(p.text)}${refs(p.refs)}</p>`).join('');
 
   // Most-named beneficiaries across the archive's last 30 issues.
